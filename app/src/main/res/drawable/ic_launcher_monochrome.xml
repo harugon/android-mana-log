@@ -1,14 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- テーマアイコン（Android 13+）用の単色レイヤー -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M36,36h36a4,4 0,0 1,4 4v30a4,4 0,0 1,-4 4h-36a4,4 0,0 1,-4 -4v-30a4,4 0,0 1,4 -4zM54,49c0,0 -9,7.5 -9,14.5c0,5 4,9 9,9s9,-4 9,-9c0,-3.5 -1.8,-6.5 -3.6,-8.6c-0.3,2.4 -1.6,4.2 -3.2,4.6c0.6,-4.2 -0.6,-7.8 -2.2,-10.5z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M42,31h4v9h-4zM62,31h4v9h-4z" />
+    android:viewportWidth="945"
+    android:viewportHeight="945">
+    <group
+        android:translateX="157.5"
+        android:translateY="157.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M198,126a22,22 0 0,1 44,0V200H198Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M388,126a22,22 0 0,1 44,0V200H388Z" />
+        <path
+            android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M186,164H444a60,60 0 0,1 60,60V456a60,60 0 0,1 -60,60H186a60,60 0 0,1 -60,-60V224a60,60 0 0,1 60,-60Z M126,256H504V273H126Z M296,309C299,327 307,342 319,342C330,342 345,320 354,291C375,311 401,340 401,370C401,415 360,442 315,454C280,434 239,400 239,365C239,330 265,309 296,309Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M321,354C330,363 344,382 344,400C344,420 330,430 315,434C300,425 292,412 292,395C292,375 310,362 321,354Z" />
+    </group>
 </vector>

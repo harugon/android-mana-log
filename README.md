@@ -8,6 +8,12 @@
 - applicationId：`com.harugon.manalog.app`
 - 対応OS：Android 10（API 29）以上
 
+## アイコン
+
+<img src="docs/icon/ManaLog_icon_design.png" width="96" alt="まなログのアイコン">
+
+緑の角丸にカレンダー（日々の学習記録）と炎（連続学習）。Adaptive Icon（前景・背景・テーマアイコン）としてベクターで実装しています。元データは `docs/icon/` にあります。
+
 ## 主な機能
 
 - 学習アプリの自動計測（Activity 遷移の統合、画面消灯・ロックでの区切り、重複の和集合計算、日界での分割）

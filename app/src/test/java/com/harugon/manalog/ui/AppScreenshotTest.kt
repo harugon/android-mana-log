@@ -54,6 +54,8 @@ class AppScreenshotTest {
         val app = RuntimeEnvironment.getApplication() as ManaLogApp
         scenario = ActivityScenario.launch(MainActivity::class.java)
 
+        renderIcons(app)
+
         // 初期設定
         compose.waitUntilText("学習の習慣化をサポートします")
         capture("01_onboarding")
@@ -108,6 +110,44 @@ class AppScreenshotTest {
         compose.waitUntilText("凡例")
         capture("10_calendar_dark")
         scenario.close()
+    }
+
+    /** ランチャーアイコン（円形・角丸マスク）、テーマアイコン、通知アイコンを描画して保存 */
+    private fun renderIcons(app: ManaLogApp) {
+        val size = 432
+        val out = Bitmap.createBitmap(size * 4, size, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(android.graphics.Color.rgb(230, 230, 230))
+        val adaptive = app.getDrawable(com.harugon.manalog.R.mipmap.ic_launcher) as android.graphics.drawable.AdaptiveIconDrawable
+        fun drawMasked(x: Int, clip: android.graphics.Path, layer: android.graphics.drawable.Drawable, bg: Int?) {
+            canvas.save()
+            canvas.translate(x.toFloat(), 0f)
+            canvas.clipPath(clip)
+            if (bg != null) canvas.drawColor(bg)
+            // 108dp中72dpが可視領域：レイヤーを1.5倍に拡大して中央に配置
+            val extra = size / 4
+            layer.setBounds(-extra, -extra, size + extra, size + extra)
+            layer.draw(canvas)
+            canvas.restore()
+        }
+        val circle = android.graphics.Path().apply { addCircle(size / 2f, size / 2f, size / 2f - 8, android.graphics.Path.Direction.CW) }
+        val squircle = android.graphics.Path().apply {
+            addRoundRect(8f, 8f, size - 8f, size - 8f, size * 0.22f, size * 0.22f, android.graphics.Path.Direction.CW)
+        }
+        drawMasked(0, circle, adaptive.background, null)
+        drawMasked(0, circle, adaptive.foreground, null)
+        drawMasked(size, squircle, adaptive.background, null)
+        drawMasked(size, squircle, adaptive.foreground, null)
+        adaptive.monochrome?.let { mono ->
+            mono.setTint(android.graphics.Color.rgb(20, 60, 40))
+            drawMasked(size * 2, circle, mono, android.graphics.Color.rgb(200, 235, 215))
+        }
+        app.getDrawable(com.harugon.manalog.R.drawable.ic_stat_manalog)!!.apply {
+            setTint(android.graphics.Color.rgb(39, 134, 93))
+            setBounds(size * 3 + 96, 96, size * 4 - 96, size - 96)
+            draw(canvas)
+        }
+        File(outDir, "00_icons.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private suspend fun seed(app: ManaLogApp, now: Long) {

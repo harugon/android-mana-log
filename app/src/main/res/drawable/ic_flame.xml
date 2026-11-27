@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- アプリ内で使う2色の炎（ストリーク） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="176"
+    android:viewportHeight="176">
+    <group
+        android:translateX="-232"
+        android:translateY="-284.5">
+        <path
+            android:fillColor="#FFF6A23D"
+            android:pathData="M296,309C299,327 307,342 319,342C330,342 345,320 354,291C375,311 401,340 401,370C401,415 360,442 315,454C280,434 239,400 239,365C239,330 265,309 296,309Z" />
+        <path
+            android:fillColor="#FFFFE7A4"
+            android:pathData="M321,354C330,363 344,382 344,400C344,420 330,430 315,434C300,425 292,412 292,395C292,375 310,362 321,354Z" />
+    </group>
+</vector>
