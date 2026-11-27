@@ -1,0 +1,436 @@
+package com.harugon.manalog.ui.home
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.manalog.domain.model.CoverageStatus
+import com.harugon.manalog.domain.model.DayStats
+import com.harugon.manalog.domain.model.DayStatus
+import com.harugon.manalog.ui.MainViewModel
+import com.harugon.manalog.ui.StatsBundle
+import com.harugon.manalog.ui.SystemStatus
+import com.harugon.manalog.ui.common.AppIcon
+import com.harugon.manalog.ui.common.Format
+import com.harugon.manalog.ui.common.ManualEntryDialog
+import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.theme.LocalStatusColors
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenDay: (LocalDate) -> Unit) {
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val system by vm.systemStatus.collectAsStateWithLifecycle()
+    val syncing by vm.syncing.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showManual by remember { mutableStateOf(false) }
+
+    fun launch(pkg: String?) {
+        scope.launch {
+            val intent = vm.studyLaunchIntent(pkg)
+            if (intent == null || !context.tryStart(intent)) onOpenApps()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("まなログ", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = { vm.sync() }, enabled = !syncing) {
+                        Icon(Icons.Outlined.Sync, contentDescription = "記録を更新")
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            androidx.compose.material3.ExtendedFloatingActionButton(
+                onClick = { showManual = true },
+                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                text = { Text("手動で記録") },
+            )
+        },
+    ) { padding ->
+        val s = stats
+        if (s == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Scaffold
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            StatusBanners(s, system, onGrant = { context.tryStart(vm.usageSettingsIntent()) }, onOpenApps = onOpenApps)
+            StreakCard(s)
+            TodayCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
+            StudyCard(s, vm, onLaunch = ::launch, onOpenApps = onOpenApps)
+            WeekCard(s, onOpenDay)
+            Spacer(Modifier.height(88.dp))
+        }
+        if (showManual) {
+            ManualEntryDialog(
+                zone = s.zone,
+                now = System.currentTimeMillis(),
+                initialDate = s.calc.today,
+                existing = null,
+                onDismiss = { showManual = false },
+                onSave = { start, end, memo ->
+                    vm.saveManual(null, start, end, memo)
+                    showManual = false
+                },
+            )
+        }
+    }
+}
+
+fun Context.tryStart(intent: Intent): Boolean = try {
+    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
+@Composable
+private fun StatusBanners(s: StatsBundle, system: SystemStatus, onGrant: () -> Unit, onOpenApps: () -> Unit) {
+    if (!system.usageGranted) {
+        Banner(
+            title = "自動計測が停止しています",
+            text = "使用状況へのアクセスが許可されていないため、学習時間を自動で記録できません。この間は「未計測」として扱い、未学習の通知は送りません。手動記録は利用できます。",
+            action = "許可する",
+            onAction = onGrant,
+            warning = true,
+        )
+    } else if (s.enabledApps.isEmpty()) {
+        Banner(
+            title = "学習アプリを登録しましょう",
+            text = "登録したアプリの利用時間が自動で記録されます。",
+            action = "アプリを選ぶ",
+            onAction = onOpenApps,
+            warning = false,
+        )
+    } else if (system.coverageStatus == CoverageStatus.ERROR) {
+        Banner(
+            title = "記録を取得できませんでした",
+            text = "時間をおいて自動で再試行します。取得できなかった時間は未計測として扱います。",
+            action = null,
+            onAction = {},
+            warning = true,
+        )
+    }
+}
+
+@Composable
+private fun Banner(title: String, text: String, action: String?, onAction: () -> Unit, warning: Boolean) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (warning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        ),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (warning) Icons.Outlined.WarningAmber else Icons.Outlined.Info, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(title, style = MaterialTheme.typography.titleSmall)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            if (action != null) {
+                TextButton(onClick = onAction, modifier = Modifier.align(Alignment.End)) { Text(action) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreakCard(s: StatsBundle) {
+    val colors = LocalStatusColors.current
+    val streak = s.streak
+    val label = "連続達成 ${streak.current}日。最長記録 ${streak.longest}日。"
+    SectionCard(Modifier.semantics(mergeDescendants = true) { contentDescription = label }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(64.dp).clip(CircleShape).background(colors.flame.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.LocalFireDepartment, contentDescription = null, tint = colors.flame, modifier = Modifier.size(40.dp))
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text("連続達成", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("${streak.current}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    Text(" 日", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
+                }
+                Text(
+                    "最長 ${streak.longest}日・累計達成 ${streak.achievedDays}日",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (streak.hasPendingDay) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "未計測の日があるため、連続記録は確認待ちです。学習していた場合は手動で記録すると反映されます。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (!s.today.achieved && streak.currentBeforeToday > 0) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "今日も達成すると ${streak.currentBeforeToday + 1}日連続です。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodayCard(s: StatsBundle, onOpenDetail: () -> Unit) {
+    val today = s.today
+    val progress = (today.totalSeconds.toFloat() / today.goalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val statusText = when {
+        today.achieved -> "今日の目標達成！おめでとう！"
+        today.totalSeconds > 0 -> "あと${Format.duration(today.remainingSeconds)}で目標達成"
+        else -> "今日も、少しだけ前へ。"
+    }
+    val desc = "今日の学習 ${Format.duration(today.totalSeconds)}、目標 ${Format.duration(today.goalSeconds.toLong())}。$statusText"
+    SectionCard(
+        Modifier.clickable(onClickLabel = "今日の内訳を表示", onClick = onOpenDetail),
+        title = "今日の学習",
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics { contentDescription = desc }) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(120.dp)) {
+                CircularProgressIndicator(
+                    progress = { 1f },
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    strokeWidth = 12.dp,
+                )
+                CircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxSize(),
+                    color = if (today.achieved) MaterialTheme.colorScheme.primary else LocalStatusColors.current.flame,
+                    strokeWidth = 12.dp,
+                    strokeCap = StrokeCap.Round,
+                    trackColor = androidx.compose.ui.graphics.Color.Transparent,
+                )
+                Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text(Format.duration(today.totalSeconds), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("目標 ${Format.duration(today.goalSeconds.toLong())}", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (today.achieved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (today.achieved) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
+        if (today.hasProvisional) {
+            Spacer(Modifier.height(8.dp))
+            Text("計測中の区間を含む暫定値です", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!today.measured) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "今日は一部の時間を計測できていません（未計測）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (today.apps.isNotEmpty() || today.manualSeconds > 0) {
+            Spacer(Modifier.height(12.dp))
+            today.apps.take(3).forEach { a ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text(s.appName(a.packageName), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(Format.duration(a.seconds))
+                }
+            }
+            if (today.manualSeconds > 0) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                    Text("手動記録", modifier = Modifier.weight(1f))
+                    Text(Format.duration(today.manualSeconds))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudyCard(s: StatsBundle, vm: MainViewModel, onLaunch: (String?) -> Unit, onOpenApps: () -> Unit) {
+    SectionCard(title = "学習アプリ") {
+        if (s.enabledApps.isEmpty()) {
+            Text("まだ学習アプリが登録されていません。", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onOpenApps) { Text("アプリを選ぶ") }
+        } else {
+            Button(onClick = { onLaunch(null) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("学習をはじめる")
+            }
+            Spacer(Modifier.height(12.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(s.enabledApps, key = { it.packageName }) { app ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .width(72.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(onClickLabel = "${app.displayName}を起動") { onLaunch(app.packageName) }
+                            .padding(4.dp),
+                    ) {
+                        AppIcon(app.packageName, vm::appIcon, size = 48.dp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            app.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekCard(s: StatsBundle, onOpenDay: (LocalDate) -> Unit) {
+    val weekStart = s.calc.today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+    val days = s.calc.days(weekStart, weekStart.plusDays(6))
+    val total = days.sumOf { it.totalSeconds }
+    SectionCard(title = "今週の記録") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            days.forEach { d -> WeekDay(d, isToday = d.date == s.calc.today, onClick = { onOpenDay(d.date) }) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Outlined.EventNote, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "今週の合計 ${Format.duration(total)}・達成 ${days.count { it.achieved }}日",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
+    val c = LocalStatusColors.current
+    val (bg, fg) = when (d.status) {
+        DayStatus.ACHIEVED -> c.achieved to c.onAchieved
+        DayStatus.PARTIAL -> c.partial to c.onPartial
+        DayStatus.TODAY -> (if (d.totalSeconds > 0) c.partial else MaterialTheme.colorScheme.surface) to c.onPartial
+        DayStatus.MISSED, DayStatus.REST -> c.missed to c.onMissed
+        DayStatus.UNMEASURED -> c.missed.copy(alpha = 0.5f) to c.onMissed
+        else -> MaterialTheme.colorScheme.surface to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val label = "${Format.dateShort(d.date)} ${Format.statusLabel(d.status)} ${Format.duration(d.totalSeconds)}"
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .padding(2.dp)
+            .clearAndSetSemantics { contentDescription = label },
+    ) {
+        Text(Format.dayOfWeekShort(d.date.dayOfWeek), style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(bg)
+                .then(if (isToday) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                Format.statusSymbol(d.status).ifEmpty { d.date.dayOfMonth.toString() },
+                color = fg,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+            )
+        }
+        if (isToday) {
+            Spacer(Modifier.height(2.dp))
+            Box(Modifier.size(width = 16.dp, height = 3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+        }
+    }
+}

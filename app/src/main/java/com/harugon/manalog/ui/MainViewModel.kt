@@ -1,0 +1,199 @@
+package com.harugon.manalog.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.harugon.manalog.AppContainer
+import com.harugon.manalog.data.local.CollectionStateEntity
+import com.harugon.manalog.data.prefs.SettingsRepository
+import com.harugon.manalog.data.repository.DataSnapshot
+import com.harugon.manalog.domain.logic.MinuteWindow
+import com.harugon.manalog.domain.logic.StatsCalculator
+import com.harugon.manalog.domain.model.CoverageStatus
+import com.harugon.manalog.domain.model.DayStats
+import com.harugon.manalog.domain.model.StreakSummary
+import com.harugon.manalog.domain.usecase.CsvExporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+/** 画面共通の集計結果 */
+class StatsBundle(
+    val snapshot: DataSnapshot,
+    val now: Long,
+    val calc: StatsCalculator,
+    val today: DayStats,
+    val streak: StreakSummary,
+) {
+    val zone get() = snapshot.settings.zone
+    val enabledApps get() = snapshot.apps.filter { it.enabled }
+    fun appName(pkg: String): String = snapshot.apps.firstOrNull { it.packageName == pkg }?.displayName ?: pkg
+
+    /** 翌日以降に適用予定の目標変更（分） */
+    val pendingGoalMinutes: Int?
+        get() {
+            val next = calc.goalFor(calc.today.plusDays(1))
+            return if (next != today.goalSeconds) next / 60 else null
+        }
+}
+
+data class SystemStatus(
+    val usageGranted: Boolean = false,
+    val notificationGranted: Boolean = false,
+    val collection: CollectionStateEntity? = null,
+) {
+    val coverageStatus: CoverageStatus
+        get() = collection?.coverageStatus?.let { runCatching { CoverageStatus.valueOf(it) }.getOrNull() } ?: CoverageStatus.NEVER
+}
+
+class MainViewModel(private val container: AppContainer) : ViewModel() {
+
+    private val repository = container.repository
+    private val settingsRepository = container.settingsRepository
+
+    /** 1分ごとに現在時刻を更新し、日付変更・進行中区間を反映する */
+    private val ticker = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(30_000)
+        }
+    }
+    private val nowOverride = MutableStateFlow(0L)
+
+    val stats: StateFlow<StatsBundle?> = combine(repository.snapshot, ticker, nowOverride) { snap, now, override ->
+        val t = maxOf(now, override)
+        val calc = StatsCalculator(snap.toStatsInput(t))
+        StatsBundle(snap, t, calc, calc.day(calc.today), calc.streak())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** null の間は読み込み中 */
+    val onboardingCompleted: StateFlow<Boolean?> = settingsRepository.settings.map { it.onboardingCompleted }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val permissionState = MutableStateFlow(SystemStatus())
+    val systemStatus: StateFlow<SystemStatus> = combine(permissionState, container.database.collectionStateDao().observe()) { p, c ->
+        p.copy(collection = c)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SystemStatus())
+
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+
+    private val _messages = MutableStateFlow<String?>(null)
+    val messages: StateFlow<String?> = _messages.asStateFlow()
+    fun consumeMessage() { _messages.value = null }
+
+    fun refreshPermissions() {
+        permissionState.value = permissionState.value.copy(
+            usageGranted = container.usageAccess.hasPermission(),
+            notificationGranted = container.notificationHelper.hasPermission(),
+        )
+    }
+
+    /** 画面復帰時の即時取得（定期Workerと同じ処理・排他制御） */
+    fun sync(evaluateNotifications: Boolean = true) {
+        refreshPermissions()
+        if (_syncing.value) return
+        viewModelScope.launch {
+            _syncing.value = true
+            try {
+                container.syncUseCase.sync(evaluateNotifications = evaluateNotifications)
+                nowOverride.value = System.currentTimeMillis()
+            } catch (_: Exception) {
+            } finally {
+                _syncing.value = false
+            }
+        }
+    }
+
+    fun usageSettingsIntent(): Intent = container.usageAccess.settingsIntent()
+
+    suspend fun studyLaunchIntent(preferred: String? = null): Intent? {
+        if (preferred != null) container.installedApps.launchIntent(preferred)?.let { return it }
+        val pkgs = stats.value?.enabledApps?.map { it.packageName } ?: return null
+        return container.syncUseCase.studyLaunchIntent(pkgs)
+    }
+
+    fun launchIntentFor(pkg: String): Intent? = container.installedApps.launchIntent(pkg)
+
+    fun appIcon(pkg: String) = container.installedApps.icon(pkg)
+
+    // ---- 手動記録 ----
+
+    fun saveManual(id: Long?, start: Long, end: Long, memo: String?) = viewModelScope.launch {
+        repository.saveManual(id, start, end, memo, System.currentTimeMillis())
+        _messages.value = if (id == null) "手動記録を追加しました" else "手動記録を更新しました"
+        // 手動記録で目標達成に至った場合の達成判定
+        container.syncUseCase.sync(evaluateNotifications = true)
+    }
+
+    fun deleteManual(id: Long) = viewModelScope.launch {
+        repository.deleteManual(id)
+        _messages.value = "手動記録を削除しました"
+    }
+
+    // ---- 設定 ----
+
+    fun setGoal(minutes: Int) = viewModelScope.launch {
+        val today = stats.value?.calc?.today ?: LocalDate.now()
+        repository.setGoal(minutes, today, System.currentTimeMillis())
+        _messages.value = "目標を変更しました（明日から適用）"
+    }
+
+    fun setRestDay(date: LocalDate, rest: Boolean) = viewModelScope.launch {
+        repository.setRestDay(date, rest, System.currentTimeMillis())
+    }
+
+    fun setZoneToDevice() = viewModelScope.launch {
+        settingsRepository.setZoneId(java.time.ZoneId.systemDefault().id)
+    }
+
+    fun setNotificationsEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setNotificationsEnabled(v) }
+    fun setAchievementEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setAchievementEnabled(v) }
+    fun setRuleEnabled(rule: SettingsRepository.Rule, v: Boolean) = viewModelScope.launch { settingsRepository.setRuleEnabled(rule, v) }
+    fun setRuleWindow(rule: SettingsRepository.Rule, w: MinuteWindow) = viewModelScope.launch { settingsRepository.setRuleWindow(rule, w) }
+    fun setQuiet(w: MinuteWindow) = viewModelScope.launch { settingsRepository.setQuiet(w) }
+    fun setMaxReminders(v: Int) = viewModelScope.launch { settingsRepository.setMaxReminders(v) }
+    fun setReminderInterval(min: Int) = viewModelScope.launch { settingsRepository.setReminderInterval(min) }
+    fun setSkipMorning(v: Boolean) = viewModelScope.launch { settingsRepository.setSkipMorningWhenStreak(v) }
+
+    fun deleteAppHistory(pkg: String) = viewModelScope.launch {
+        repository.deleteAppHistory(pkg)
+        _messages.value = "アプリの履歴を削除しました"
+    }
+
+    fun deleteHistory() = viewModelScope.launch {
+        repository.deleteHistory(System.currentTimeMillis())
+        container.notificationHelper.cancelAll()
+        _messages.value = "学習履歴を削除しました"
+        sync(evaluateNotifications = false)
+    }
+
+    fun resetAll(onDone: () -> Unit) = viewModelScope.launch {
+        container.resetAll()
+        onDone()
+    }
+
+    fun exportCsv(uri: Uri) = viewModelScope.launch {
+        val bundle = stats.value ?: return@launch
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                container.appContext.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(CsvExporter.export(bundle.snapshot, bundle.calc).toByteArray(Charsets.UTF_8))
+                } ?: error("cannot open")
+            }.isSuccess
+        }
+        _messages.value = if (ok) "CSVを書き出しました" else "CSVの書き出しに失敗しました"
+    }
+}

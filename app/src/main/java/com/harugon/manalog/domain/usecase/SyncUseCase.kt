@@ -1,0 +1,106 @@
+package com.harugon.manalog.domain.usecase
+
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.harugon.manalog.data.local.NotificationLogEntity
+import com.harugon.manalog.data.local.ManaLogDatabase
+import com.harugon.manalog.data.repository.ManaLogRepository
+import com.harugon.manalog.data.usage.InstalledApps
+import com.harugon.manalog.data.usage.UsageCollector
+import com.harugon.manalog.domain.logic.LogStatus
+import com.harugon.manalog.domain.logic.NotificationLogEntry
+import com.harugon.manalog.domain.logic.NotificationPlanner
+import com.harugon.manalog.domain.logic.NotificationType
+import com.harugon.manalog.domain.logic.PlannerInput
+import com.harugon.manalog.domain.logic.StatsCalculator
+import com.harugon.manalog.notification.NotificationHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
+
+/**
+ * 計測データの取得 → 集計 → 通知判定を行う。定期Worker・画面復帰・再通知の共通処理。
+ */
+class SyncUseCase(
+    private val db: ManaLogDatabase,
+    private val repository: ManaLogRepository,
+    private val collector: UsageCollector,
+    private val notificationHelper: NotificationHelper,
+    private val installedApps: InstalledApps,
+) {
+    suspend fun sync(evaluateNotifications: Boolean = true, snoozeRequestId: String? = null, now: Long = System.currentTimeMillis()) {
+        val result = collector.collect(now)
+        if (!evaluateNotifications) return
+        evaluate(result, snoozeRequestId, now)
+    }
+
+    private suspend fun evaluate(collectResult: UsageCollector.Result, snoozeRequestId: String?, now: Long) {
+        val snapshot = repository.loadSnapshot()
+        if (!snapshot.settings.onboardingCompleted) return
+        val calc = StatsCalculator(snapshot.toStatsInput(now))
+        val today = calc.today
+        val todayStats = calc.day(today)
+        val streak = calc.streak()
+        val enabledApps = snapshot.apps.filter { it.enabled }
+        val measurable = collectResult is UsageCollector.Result.Success && enabledApps.isNotEmpty() && todayStats.measured
+
+        val logDao = db.notificationLogDao()
+        val todayLog = logDao.forDate(today.toString()).mapNotNull { e ->
+            val type = runCatching { NotificationType.valueOf(e.type) }.getOrNull() ?: return@mapNotNull null
+            val status = runCatching { LogStatus.valueOf(e.status) }.getOrDefault(LogStatus.SENT)
+            NotificationLogEntry(type, e.sentAt, status)
+        }
+        val milestone = NotificationPlanner.MILESTONES.lastOrNull { m ->
+            todayStats.achieved && streak.current >= m && streak.longestBeforeToday < m
+        }
+        val zoned = Instant.ofEpochMilli(now).atZone(snapshot.settings.zone)
+        val input = PlannerInput(
+            today = today,
+            nowMillis = now,
+            minuteOfDay = zoned.hour * 60 + zoned.minute,
+            config = snapshot.settings.notification,
+            notificationPermission = notificationHelper.hasPermission(),
+            appInForeground = isAppInForeground(),
+            todaySeconds = todayStats.totalSeconds,
+            goalSeconds = todayStats.goalSeconds,
+            todayMeasurable = measurable,
+            streakBeforeToday = streak.currentBeforeToday,
+            consecutiveMissedDays = streak.consecutiveMissedDays,
+            milestone = milestone,
+            todayLog = todayLog,
+            snoozeRequestId = snoozeRequestId,
+        )
+        val planned = NotificationPlanner.plan(input)
+        if (todayStats.achieved) notificationHelper.cancelReminder()
+        for (p in planned) {
+            // 一意キーで記録できた場合のみ送信（WorkManagerの再実行による重複を防ぐ）
+            val id = logDao.insert(
+                NotificationLogEntity(
+                    localDate = today.toString(),
+                    type = p.type.name,
+                    dedupeKey = p.dedupeKey,
+                    sentAt = now,
+                    notificationId = if (p.type == NotificationType.ACHIEVEMENT) NotificationHelper.ID_ACHIEVEMENT else NotificationHelper.ID_REMINDER,
+                    status = p.status.name,
+                )
+            )
+            if (id == -1L || !p.deliver) continue
+            val launch = if (p.type == NotificationType.ACHIEVEMENT) null else studyLaunchIntent(enabledApps.map { it.packageName })
+            notificationHelper.show(p, launch)
+        }
+    }
+
+    /** 未達通知のタップ先：最後に使った対象アプリを優先。起動できなければ null（アプリ選択画面へ） */
+    suspend fun studyLaunchIntent(enabledPackages: List<String>): android.content.Intent? {
+        val last = repository.lastUsedPackage(enabledPackages)
+        val ordered = listOfNotNull(last) + enabledPackages.filter { it != last }
+        for (pkg in ordered) {
+            installedApps.launchIntent(pkg)?.let { return it }
+        }
+        return null
+    }
+
+    private suspend fun isAppInForeground(): Boolean = withContext(Dispatchers.Main) {
+        ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    }
+}

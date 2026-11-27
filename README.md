@@ -1,0 +1,54 @@
+# まなログ（ManaLog）
+
+今日も、少しだけ前へ。
+
+選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。データは端末内だけに保存し、外部送信しません（INTERNET 権限なし）。
+
+- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.1、改訂履歴あり）
+- applicationId：`com.harugon.manalog.app`
+- 対応OS：Android 10（API 29）以上
+
+## 主な機能
+
+- 学習アプリの自動計測（Activity 遷移の統合、画面消灯・ロックでの区切り、重複の和集合計算、日界での分割）
+- 手動記録（追加・編集・削除）
+- 1日の目標（日付別に保存、変更は翌日から適用）
+- 連続達成（ストリーク）・最長記録・累計
+- 学習カレンダー（達成／学習あり・未達／未学習／未計測／休息日を色と記号で表示）
+- 分析（過去7日間グラフ、週・月合計、アプリ別、実績バッジ、学習パターン）
+- 応援通知（朝・未学習・目標未達・継続維持・再開・達成、静音時間・上限・間隔、1時間後に再通知）
+- CSV 出力、履歴削除、全データ初期化
+
+## ビルド
+
+```bash
+./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest      # 単体テスト＋Robolectricによる画面描画テスト
+./gradlew lintDebug
+```
+
+- JDK 17 以上、Android SDK（compileSdk 36）が必要です。`local.properties` に `sdk.dir` を設定してください。
+- 画面描画テストのスクリーンショットは `app/build/screenshots/` に出力されます。
+
+## 構成
+
+```
+app/src/main/java/com/harugon/manalog/
+├── data/local        Room（エンティティ・DAO・DB）
+├── data/prefs        DataStore（設定）
+├── data/usage        使用状況アクセス・イベント取得・アプリ一覧
+├── data/repository   リポジトリ
+├── domain/logic      イベント処理・区間演算・集計・ストリーク・通知判定（Android非依存）
+├── domain/usecase    同期処理・CSV出力
+├── worker            WorkManager（定期取得・再通知）
+├── notification      通知表示・再通知アクション
+└── ui                Compose画面（onboarding / home / calendar / analytics / settings / apps）
+```
+
+## スクリーンショット
+
+| ホーム | カレンダー | 分析 | ダークモード |
+|---|---|---|---|
+| ![ホーム](docs/screenshots/02_home.png) | ![カレンダー](docs/screenshots/04_calendar.png) | ![分析](docs/screenshots/06_analytics.png) | ![ダーク](docs/screenshots/09_home_dark.png) |
+
+（Robolectric 上で実アプリを起動して撮影したものです。データはテスト用のサンプルです）
