@@ -38,6 +38,8 @@ class StatsBundle(
     val streak: StreakSummary,
 ) {
     val zone get() = snapshot.settings.zone
+    /** 学習グループごとの連続達成日数 */
+    val groupStreaks: Map<Long, Int> by lazy { calc.groupStreaks() }
     val enabledApps get() = snapshot.apps.filter { it.enabled }
     fun appName(pkg: String): String = snapshot.apps.firstOrNull { it.packageName == pkg }?.displayName ?: pkg
 
@@ -231,8 +233,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     // ---- 手動記録 ----
 
-    fun saveManual(id: Long?, start: Long, end: Long, memo: String?) = viewModelScope.launch {
-        repository.saveManual(id, start, end, memo, System.currentTimeMillis())
+    fun saveManual(id: Long?, start: Long, end: Long, memo: String?, groupId: Long? = null) = viewModelScope.launch {
+        repository.saveManual(id, start, end, memo, System.currentTimeMillis(), groupId)
         _messages.value = if (id == null) "手動記録を追加しました" else "手動記録を更新しました"
         // 手動記録で目標達成に至った場合の達成判定
         container.syncUseCase.sync(evaluateNotifications = true)
@@ -249,6 +251,25 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         val today = stats.value?.calc?.today ?: LocalDate.now()
         repository.setGoal(minutes, today, System.currentTimeMillis())
         _messages.value = "目標を変更しました（明日から適用）"
+    }
+
+    // ---- 学習グループ ----
+
+    fun saveGroup(id: Long?, name: String, colorKey: String, goalMinutes: Int, packages: Set<String>) = viewModelScope.launch {
+        val today = stats.value?.calc?.today ?: LocalDate.now()
+        repository.saveGroup(id, name, colorKey, goalMinutes, packages, today, System.currentTimeMillis())
+        _messages.value = if (id == null) "グループ「${name.trim()}」を作成しました" else "グループを更新しました"
+    }
+
+    fun deleteGroup(id: Long) = viewModelScope.launch {
+        repository.deleteGroup(id)
+        // グループがなくなったら合計モードに戻す
+        if (repository.loadSnapshot().groups.isEmpty()) settingsRepository.setAchievementMode(com.harugon.manalog.domain.model.AchievementMode.TOTAL)
+        _messages.value = "グループを削除しました"
+    }
+
+    fun setAchievementMode(mode: com.harugon.manalog.domain.model.AchievementMode) = viewModelScope.launch {
+        settingsRepository.setAchievementMode(mode)
     }
 
     fun setRestDay(date: LocalDate, rest: Boolean) = viewModelScope.launch {

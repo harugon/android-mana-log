@@ -75,7 +75,7 @@ class SyncUseCase(
             notificationPermission = notificationHelper.hasPermission(),
             appInForeground = isAppInForeground(),
             todaySeconds = todayStats.totalSeconds,
-            goalSeconds = todayStats.goalSeconds,
+            goalSeconds = todayStats.progressGoalSeconds,
             todayMeasurable = measurable,
             streakBeforeToday = streak.currentBeforeToday,
             consecutiveMissedDays = streak.consecutiveMissedDays,

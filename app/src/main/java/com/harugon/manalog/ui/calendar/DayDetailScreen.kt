@@ -120,6 +120,26 @@ fun DayDetailScreen(vm: MainViewModel, date: LocalDate, onBack: () -> Unit) {
                 }
             }
 
+            if (day.groups.isNotEmpty() && day.status != DayStatus.FUTURE && day.status != DayStatus.BEFORE_START) {
+                SectionCard(title = "学習グループ") {
+                    day.groups.forEach { g ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            com.harugon.manalog.ui.groups.GroupDot(g.colorKey)
+                            Spacer(Modifier.width(10.dp))
+                            Text(g.name, modifier = Modifier.weight(1f))
+                            Text("${Format.duration(g.seconds)} / ${g.goalSeconds / 60}分")
+                            if (g.achieved) {
+                                Spacer(Modifier.width(6.dp))
+                                Text("達成", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (day.apps.isNotEmpty()) {
                 SectionCard(title = "アプリ別") {
                     day.apps.forEach { a ->
@@ -192,8 +212,9 @@ fun DayDetailScreen(vm: MainViewModel, date: LocalDate, onBack: () -> Unit) {
             initialDate = date,
             existing = existing,
             onDismiss = { adding = false; editing = null },
-            onSave = { start, end, memo ->
-                vm.saveManual(existing?.id, start, end, memo)
+            groups = s.snapshot.groups,
+                onSave = { start, end, memo, groupId ->
+                vm.saveManual(existing?.id, start, end, memo, groupId)
                 adding = false
                 editing = null
             },

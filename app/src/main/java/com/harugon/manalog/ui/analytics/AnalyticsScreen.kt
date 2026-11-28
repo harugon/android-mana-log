@@ -76,6 +76,7 @@ fun AnalyticsScreen(vm: MainViewModel) {
             SectionCard(title = "過去7日間") { WeekBarChart(last7) }
             Totals(s)
             AppBreakdown(s)
+            if (s.snapshot.groups.isNotEmpty()) GroupBreakdown(s)
             Badges(s)
             Pattern(s)
             Spacer(Modifier.height(16.dp))
@@ -86,7 +87,7 @@ fun AnalyticsScreen(vm: MainViewModel) {
 @Composable
 private fun WeekBarChart(days: List<DayStats>) {
     val c = LocalStatusColors.current
-    val maxSec = maxOf(days.maxOf { it.totalSeconds }, days.maxOf { it.goalSeconds.toLong() }, 60L)
+    val maxSec = maxOf(days.maxOf { it.totalSeconds }, days.maxOf { it.progressGoalSeconds.toLong() }, 60L)
     val desc = days.joinToString("、") { "${Format.dateShort(it.date)} ${Format.duration(it.totalSeconds)}" }
     val goalColor = c.flame
     val track = MaterialTheme.colorScheme.surfaceVariant
@@ -105,7 +106,7 @@ private fun WeekBarChart(days: List<DayStats>) {
                         val barH = h * (d.totalSeconds.toFloat() / maxSec)
                         val color = if (d.status == DayStatus.ACHIEVED) c.achieved else c.partial
                         drawRoundRect(color, topLeft = Offset(0f, h - barH), size = Size(size.width, barH), cornerRadius = CornerRadius(8f, 8f))
-                        val goalY = h - h * (d.goalSeconds.toFloat() / maxSec)
+                        val goalY = h - h * (d.progressGoalSeconds.toFloat() / maxSec)
                         drawLine(
                             goalColor, Offset(0f, goalY), Offset(size.width, goalY), strokeWidth = 2.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
@@ -285,5 +286,36 @@ private fun Pattern(s: StatsBundle) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun GroupBreakdown(s: StatsBundle) {
+    val today = s.calc.today
+    val days = s.calc.days(today.withDayOfMonth(1), today)
+    val totals = s.snapshot.groups.map { g ->
+        val gd = days.mapNotNull { d -> d.groups.firstOrNull { it.groupId == g.id } }
+        Triple(g, gd.sumOf { it.seconds }, gd.count { it.achieved })
+    }
+    val max = maxOf(totals.maxOfOrNull { it.second } ?: 0L, 1L)
+    SectionCard(title = "グループ別（今月）") {
+        totals.forEach { (g, sec, achieved) ->
+            Column(Modifier.padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.harugon.manalog.ui.groups.GroupDot(g.colorKey)
+                    Spacer(Modifier.width(8.dp))
+                    Text(g.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("達成${achieved}日・", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(Format.duration(sec))
+                }
+                Spacer(Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { sec.toFloat() / max },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = com.harugon.manalog.ui.groups.GroupColors.of(g.colorKey),
+                    drawStopIndicator = {},
+                )
+            }
+        }
     }
 }

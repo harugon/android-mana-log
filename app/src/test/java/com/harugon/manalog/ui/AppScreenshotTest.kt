@@ -119,6 +119,18 @@ class AppScreenshotTest {
         }
         assertEquals(com.harugon.manalog.launcher.AppIconVariant.DEFAULT, app.container.appIconManager.current())
 
+        // 学習グループ
+        compose.onNodeWithText("学習グループ").performScrollTo().performClick()
+        compose.waitUntilText("1日の達成条件")
+        capture("18_groups")
+        compose.onNodeWithText("英語").performClick()
+        compose.waitUntilText("グループを編集")
+        capture("19_group_edit")
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntilText("1日の達成条件")
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntilText("計測状態")
+
         compose.onNodeWithText("応援通知").performClick()
         compose.waitUntilText("静音時間")
         capture("08_notification_settings")
@@ -372,6 +384,8 @@ class AppScreenshotTest {
             setupAt,
         )
         c.repository.setGoal(10, setupDate, setupAt)
+        c.repository.saveGroup(null, "英語", "blue", 8, setOf("com.duolingo", "com.ichi2.anki"), setupDate, setupAt)
+        c.repository.saveGroup(null, "読書", "purple", 15, setOf("jp.example.reader"), setupDate, setupAt)
         c.settingsRepository.completeOnboarding(setupAt)
 
         val dao = c.database.usageSessionDao()

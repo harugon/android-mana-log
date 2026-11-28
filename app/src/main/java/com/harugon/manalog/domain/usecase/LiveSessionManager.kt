@@ -50,7 +50,7 @@ class LiveSessionManager(
         }
         val today = calc.day(calc.today)
         val streak = calc.streak()
-        val plan = LiveSessionPlanner.plan(state, now, today.totalSeconds, today.goalSeconds, hasOpenSession = today.hasProvisional)
+        val plan = LiveSessionPlanner.plan(state, now, today.totalSeconds, today.progressGoalSeconds, hasOpenSession = today.hasProvisional)
         when (plan.end) {
             LiveSessionPlanner.End.ACHIEVED -> {
                 val milestone = NotificationPlanner.MILESTONES.lastOrNull { streak.current >= it && streak.longestBeforeToday < it }

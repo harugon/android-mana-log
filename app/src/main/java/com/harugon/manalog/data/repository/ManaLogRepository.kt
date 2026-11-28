@@ -2,6 +2,9 @@ package com.harugon.manalog.data.repository
 
 import androidx.room.withTransaction
 import com.harugon.manalog.data.local.CoverageIntervalEntity
+import com.harugon.manalog.data.local.GroupGoalEntity
+import com.harugon.manalog.data.local.StudyGroupAppEntity
+import com.harugon.manalog.data.local.StudyGroupEntity
 import com.harugon.manalog.data.local.GoalSettingEntity
 import com.harugon.manalog.data.local.ManaLogDatabase
 import com.harugon.manalog.data.local.ManualSessionEntity
@@ -15,6 +18,7 @@ import com.harugon.manalog.domain.logic.StatsInput
 import com.harugon.manalog.domain.logic.TimeInterval
 import com.harugon.manalog.domain.model.GoalSetting
 import com.harugon.manalog.domain.model.ManualSessionData
+import com.harugon.manalog.domain.model.StudyGroup
 import com.harugon.manalog.domain.model.TrackedApp
 import com.harugon.manalog.domain.model.UsageSessionData
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +35,7 @@ data class DataSnapshot(
     val goals: List<GoalSetting>,
     val coverage: List<TimeInterval>,
     val restDays: Set<LocalDate>,
+    val groups: List<StudyGroup> = emptyList(),
 ) {
     fun toStatsInput(now: Long) = StatsInput(
         zone = settings.zone,
@@ -41,6 +46,8 @@ data class DataSnapshot(
         goals = goals,
         coverage = coverage,
         restDays = restDays,
+        groups = groups,
+        achievementMode = settings.achievementMode,
     )
 }
 
@@ -54,6 +61,11 @@ class ManaLogRepository(
     private val goalDao = db.goalSettingDao()
     private val coverageDao = db.coverageDao()
     private val restDao = db.restDayDao()
+    private val groupDao = db.studyGroupDao()
+
+    val groups: Flow<List<StudyGroup>> = combine(groupDao.observeGroups(), groupDao.observeApps(), groupDao.observeGoals()) { g, a, goals ->
+        buildGroups(g, a, goals)
+    }
 
     val trackedApps: Flow<List<TrackedApp>> = appDao.observeAll().map { list -> list.map { it.toModel() } }
 
@@ -63,8 +75,8 @@ class ManaLogRepository(
         trackedApps,
         usageDao.observeAll(),
         manualDao.observeAll(),
-        combine(goalDao.observeAll(), coverageDao.observeAll(), restDao.observeAll()) { g, c, r -> Triple(g, c, r) },
-    ) { settings, apps, usage, manual, (goals, coverage, rest) ->
+        combine(goalDao.observeAll(), coverageDao.observeAll(), restDao.observeAll(), groups) { g, c, r, gr -> Quad(g, c, r, gr) },
+    ) { settings, apps, usage, manual, (goals, coverage, rest, groupList) ->
         DataSnapshot(
             settings = settings,
             apps = apps,
@@ -73,6 +85,7 @@ class ManaLogRepository(
             goals = goals.mapNotNull { it.toModel() },
             coverage = coverage.map { TimeInterval(it.startAt, it.endAt) },
             restDays = rest.mapNotNull { runCatching { LocalDate.parse(it.localDate) }.getOrNull() }.toSet(),
+            groups = groupList,
         )
     }
 
@@ -84,7 +97,76 @@ class ManaLogRepository(
         goals = goalDao.getAll().mapNotNull { it.toModel() },
         coverage = coverageDao.getAll().map { TimeInterval(it.startAt, it.endAt) },
         restDays = restDao.getAll().mapNotNull { runCatching { LocalDate.parse(it.localDate) }.getOrNull() }.toSet(),
+        groups = buildGroups(groupDao.getGroups(), groupDao.getApps(), groupDao.getGoals()),
     )
+
+    private fun buildGroups(
+        groups: List<StudyGroupEntity>,
+        apps: List<StudyGroupAppEntity>,
+        goals: List<GroupGoalEntity>,
+    ): List<StudyGroup> {
+        val appsBy = apps.groupBy { it.groupId }
+        val goalsBy = goals.groupBy { it.groupId }
+        return groups.map { g ->
+            val gGoals = goalsBy[g.id].orEmpty().mapNotNull { e ->
+                runCatching { GoalSetting(LocalDate.parse(e.effectiveDate), e.goalSeconds) }.getOrNull()
+            }
+            StudyGroup(
+                id = g.id,
+                name = g.name,
+                colorKey = g.colorKey,
+                packages = appsBy[g.id].orEmpty().map { it.packageName }.toSet(),
+                goals = gGoals,
+                sortOrder = g.sortOrder,
+                createdDate = gGoals.minOfOrNull { it.effectiveDate } ?: LocalDate.MIN,
+            )
+        }
+    }
+
+    // ---- 学習グループ ----
+
+    /**
+     * 学習グループを作成・更新する。
+     * - アプリは1グループにだけ所属する（他のグループから外して移す）。
+     * - 目標は作成時は当日から、変更は翌日から適用する（全体の目標と同じルール）。
+     * @return グループID
+     */
+    suspend fun saveGroup(
+        id: Long?,
+        name: String,
+        colorKey: String,
+        goalMinutes: Int,
+        packages: Set<String>,
+        today: LocalDate,
+        now: Long,
+    ): Long = db.withTransaction {
+        val seconds = goalMinutes.coerceIn(MIN_GOAL_MIN, MAX_GOAL_MIN) * 60
+        val groupId = if (id == null) {
+            val newId = groupDao.insertGroup(StudyGroupEntity(name = name.trim(), colorKey = colorKey, sortOrder = groupDao.maxSortOrder() + 1, createdAt = now))
+            groupDao.upsertGoal(GroupGoalEntity(newId, today.toString(), seconds))
+            newId
+        } else {
+            val existing = groupDao.getGroups().first { it.id == id }
+            groupDao.upsertGroup(existing.copy(name = name.trim(), colorKey = colorKey))
+            val goals = groupDao.goalsOf(id)
+            val todayGoal = goals.filter { it.effectiveDate <= today.toString() }.maxByOrNull { it.effectiveDate }?.goalSeconds
+            groupDao.deleteGoalsAfter(id, today.toString())
+            if (todayGoal != seconds) groupDao.upsertGoal(GroupGoalEntity(id, today.plusDays(1).toString(), seconds))
+            id
+        }
+        groupDao.clearApps(groupId)
+        if (packages.isNotEmpty()) {
+            groupDao.removePackages(packages.toList())
+            groupDao.insertApps(packages.map { StudyGroupAppEntity(it, groupId) })
+        }
+        groupId
+    }
+
+    /** 学習グループを削除する（記録自体は残り、グループ指定の手動記録はグループなしに戻る） */
+    suspend fun deleteGroup(id: Long) = db.withTransaction {
+        groupDao.detachManual(id)
+        groupDao.deleteGroup(id)
+    }
 
     // ---- 対象アプリ ----
 
@@ -119,7 +201,7 @@ class ManaLogRepository(
 
     // ---- 手動記録 ----
 
-    suspend fun saveManual(id: Long?, start: Long, end: Long, memo: String?, now: Long) {
+    suspend fun saveManual(id: Long?, start: Long, end: Long, memo: String?, now: Long, groupId: Long? = null) {
         val createdAt = id?.let { manualDao.get(it)?.createdAt } ?: now
         manualDao.upsert(
             ManualSessionEntity(
@@ -129,6 +211,7 @@ class ManaLogRepository(
                 memo = memo?.trim()?.takeIf { it.isNotEmpty() },
                 createdAt = createdAt,
                 updatedAt = now,
+                groupId = groupId,
             )
         )
     }
@@ -214,7 +297,9 @@ internal fun com.harugon.manalog.data.local.UsageSessionEntity.toModel() = Usage
     quality = runCatching { SessionQuality.valueOf(quality) }.getOrDefault(SessionQuality.CUT),
 )
 
-internal fun ManualSessionEntity.toModel() = ManualSessionData(id, startAt, endAt, memo)
+internal fun ManualSessionEntity.toModel() = ManualSessionData(id, startAt, endAt, memo, groupId)
+
+private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 internal fun GoalSettingEntity.toModel(): GoalSetting? =
     runCatching { GoalSetting(LocalDate.parse(effectiveDate), goalSeconds) }.getOrNull()

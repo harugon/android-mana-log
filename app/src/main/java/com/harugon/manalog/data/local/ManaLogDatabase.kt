@@ -1,6 +1,7 @@
 package com.harugon.manalog.data.local
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -15,9 +16,16 @@ import androidx.room.RoomDatabase
         NotificationLogEntity::class,
         CollectionStateEntity::class,
         RestDayEntity::class,
+        StudyGroupEntity::class,
+        StudyGroupAppEntity::class,
+        GroupGoalEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [
+        // v2：学習グループ（テーブル追加と manual_session.group_id の追加のみ）
+        AutoMigration(from = 1, to = 2),
+    ],
 )
 abstract class ManaLogDatabase : RoomDatabase() {
     abstract fun trackedAppDao(): TrackedAppDao
@@ -28,6 +36,7 @@ abstract class ManaLogDatabase : RoomDatabase() {
     abstract fun notificationLogDao(): NotificationLogDao
     abstract fun collectionStateDao(): CollectionStateDao
     abstract fun restDayDao(): RestDayDao
+    abstract fun studyGroupDao(): StudyGroupDao
 
     companion object {
         const val NAME = "manalog.db"

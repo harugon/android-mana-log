@@ -1,9 +1,12 @@
 package com.harugon.manalog.domain.logic
 
+import com.harugon.manalog.domain.model.AchievementMode
 import com.harugon.manalog.domain.model.AppDayUsage
 import com.harugon.manalog.domain.model.DayStats
 import com.harugon.manalog.domain.model.DayStatus
 import com.harugon.manalog.domain.model.GoalSetting
+import com.harugon.manalog.domain.model.GroupDayStats
+import com.harugon.manalog.domain.model.StudyGroup
 import com.harugon.manalog.domain.model.ManualSessionData
 import com.harugon.manalog.domain.model.StreakSummary
 import com.harugon.manalog.domain.model.UsageSessionData
@@ -24,6 +27,8 @@ data class StatsInput(
     val coverage: List<TimeInterval>,
     val restDays: Set<LocalDate> = emptySet(),
     val defaultGoalSeconds: Int = DEFAULT_GOAL_SECONDS,
+    val groups: List<StudyGroup> = emptyList(),
+    val achievementMode: AchievementMode = AchievementMode.TOTAL,
 ) {
     companion object {
         const val DEFAULT_GOAL_SECONDS = 600
@@ -44,6 +49,9 @@ class StatsCalculator(private val input: StatsInput) {
     private val goalsSorted = input.goals.sortedBy { it.effectiveDate }
     private val autoByDay: Map<LocalDate, List<Pair<UsageSessionData, TimeInterval>>>
     private val manualByDay: Map<LocalDate, List<TimeInterval>>
+    /** グループ指定のある手動記録（グループID, 区間） */
+    private val manualGroupByDay: Map<LocalDate, List<Pair<Long, TimeInterval>>>
+    private val groupsSorted = input.groups.sortedWith(compareBy({ it.sortOrder }, { it.id }))
     private val coverageByDay: Map<LocalDate, List<TimeInterval>>
     private val cache = HashMap<LocalDate, DayStats>()
 
@@ -59,6 +67,11 @@ class StatsCalculator(private val input: StatsInput) {
             forEachDay(m.start, minOf(m.end, input.now)) { day, iv -> manual.getOrPut(day) { ArrayList() } += iv }
         }
         manualByDay = manual
+        val manualGroup = HashMap<LocalDate, MutableList<Pair<Long, TimeInterval>>>()
+        input.manualSessions.filter { it.groupId != null }.forEach { m ->
+            forEachDay(m.start, minOf(m.end, input.now)) { day, iv -> manualGroup.getOrPut(day) { ArrayList() } += m.groupId!! to iv }
+        }
+        manualGroupByDay = manualGroup
         val cov = HashMap<LocalDate, MutableList<TimeInterval>>()
         input.coverage.forEach { c ->
             forEachDay(c.start, c.end) { day, iv -> cov.getOrPut(day) { ArrayList() } += iv }
@@ -88,13 +101,10 @@ class StatsCalculator(private val input: StatsInput) {
     }
 
     /** その日に適用される目標（日付別に保存、変更は effectiveDate から適用） */
-    fun goalFor(date: LocalDate): Int {
-        var goal: Int? = null
-        for (g in goalsSorted) {
-            if (g.effectiveDate <= date) goal = g.goalSeconds else break
-        }
-        return goal ?: goalsSorted.firstOrNull()?.goalSeconds ?: input.defaultGoalSeconds
-    }
+    fun goalFor(date: LocalDate): Int = goalFor(goalsSorted, date, input.defaultGoalSeconds)
+
+    /** その日に集計対象となる学習グループ（作成日以降） */
+    fun groupsOn(date: LocalDate): List<StudyGroup> = groupsSorted.filter { it.createdDate <= date }
 
     fun day(date: LocalDate): DayStats = cache.getOrPut(date) { computeDay(date) }
 
@@ -139,15 +149,25 @@ class StatsCalculator(private val input: StatsInput) {
             Intervals.uncoveredMillis(coverageByDay[date].orEmpty(), TimeInterval(requiredStart, end)) <= COVERAGE_TOLERANCE_MILLIS
         }
 
+        // 学習グループ別：所属アプリの区間とグループ指定の手動記録の和集合
+        val groupStats = groupsOn(date).map { g ->
+            val ivs = autoPairs.filter { it.first.packageName in g.packages }.map { it.second } +
+                manualGroupByDay[date].orEmpty().filter { it.first == g.id }.map { it.second }
+            GroupDayStats(g.id, g.name, g.colorKey, Intervals.totalMillis(ivs) / 1000, goalFor(g.goals, date, input.defaultGoalSeconds))
+        }
+        val useGroups = input.achievementMode == AchievementMode.ALL_GROUPS && groupStats.isNotEmpty()
+        val reached = if (useGroups) groupStats.all { it.achieved } else totalSeconds >= goal
+        val progressGoal = if (useGroups) (totalSeconds + groupStats.sumOf { it.remainingSeconds }).toInt() else goal
+
         val status = when {
             setupDate == null || date < setupDate -> DayStatus.BEFORE_START
-            totalSeconds >= goal -> DayStatus.ACHIEVED
+            reached -> DayStatus.ACHIEVED
             date == today -> DayStatus.TODAY
             isRest -> DayStatus.REST
             measured -> if (totalSeconds > 0) DayStatus.PARTIAL else DayStatus.MISSED
             else -> DayStatus.UNMEASURED
         }
-        return DayStats(date, goal, totalSeconds, manualMillis / 1000, apps, status, measured, hasProvisional, isRest)
+        return DayStats(date, goal, totalSeconds, manualMillis / 1000, apps, status, measured, hasProvisional, isRest, groupStats, progressGoal)
     }
 
     /**
@@ -219,6 +239,28 @@ class StatsCalculator(private val input: StatsInput) {
         )
     }
 
+    /**
+     * グループごとの連続達成日数（今日が達成なら今日を含む）。
+     * 全体のストリークと同じく、今日の未達・休息日・確認待ちの未計測日では途切れない。
+     */
+    fun groupStreaks(): Map<Long, Int> = groupsSorted.associate { g ->
+        var count = 0
+        var d = today
+        val start = maxOf(g.createdDate, setupDate ?: g.createdDate)
+        while (d >= start) {
+            val day = day(d)
+            val gs = day.groups.firstOrNull { it.groupId == g.id }
+            when {
+                gs != null && gs.achieved -> count++
+                d == today || day.status == DayStatus.REST -> Unit
+                day.status == DayStatus.UNMEASURED && d >= today.minusDays(UNMEASURED_GRACE_DAYS) -> Unit
+                else -> break
+            }
+            d = d.minusDays(1)
+        }
+        g.id to count
+    }
+
     private enum class Effect { COUNT, KEEP, PENDING, BREAK }
 
     private fun effect(d: DayStats): Effect = when (d.status) {
@@ -229,6 +271,15 @@ class StatsCalculator(private val input: StatsInput) {
     }
 
     companion object {
+        fun goalFor(goals: List<GoalSetting>, date: LocalDate, default: Int): Int {
+            val sorted = goals.sortedBy { it.effectiveDate }
+            var goal: Int? = null
+            for (g in sorted) {
+                if (g.effectiveDate <= date) goal = g.goalSeconds else break
+            }
+            return goal ?: sorted.firstOrNull()?.goalSeconds ?: default
+        }
+
         /** 起動相当のセッション数を数える際に同一とみなす隙間 */
         const val SESSION_COUNT_GAP_MILLIS = 30_000L
         /** 計測区間の許容欠落 */

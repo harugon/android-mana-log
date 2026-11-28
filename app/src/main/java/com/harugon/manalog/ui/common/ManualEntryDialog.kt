@@ -46,8 +46,9 @@ fun ManualEntryDialog(
     now: Long,
     initialDate: LocalDate,
     existing: ManualSessionData?,
+    groups: List<com.harugon.manalog.domain.model.StudyGroup> = emptyList(),
     onDismiss: () -> Unit,
-    onSave: (start: Long, end: Long, memo: String?) -> Unit,
+    onSave: (start: Long, end: Long, memo: String?, groupId: Long?) -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
     val initStart = existing?.let { Instant.ofEpochMilli(it.start).atZone(zone) }
@@ -63,6 +64,7 @@ fun ManualEntryDialog(
         mutableStateOf(existing?.let { ((it.end - it.start) / 60_000).toString() } ?: "15")
     }
     var memo by rememberSaveable { mutableStateOf(existing?.memo.orEmpty()) }
+    var groupId by rememberSaveable { mutableStateOf(existing?.groupId?.takeIf { id -> groups.any { it.id == id } }) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -108,6 +110,23 @@ fun ManualEntryDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (groups.isNotEmpty()) {
+                    Text("学習グループ", style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        androidx.compose.material3.FilterChip(selected = groupId == null, onClick = { groupId = null }, label = { Text("なし") })
+                        groups.forEach { g ->
+                            androidx.compose.material3.FilterChip(
+                                selected = groupId == g.id,
+                                onClick = { groupId = g.id },
+                                label = { Text(g.name) },
+                                leadingIcon = { com.harugon.manalog.ui.groups.GroupDot(g.colorKey, 10.dp) },
+                            )
+                        }
+                    }
+                }
                 if (error != null) {
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -119,7 +138,7 @@ fun ManualEntryDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (error == null && end != null) onSave(start, end, memo) }, enabled = error == null) {
+            TextButton(onClick = { if (error == null && end != null) onSave(start, end, memo, groupId) }, enabled = error == null) {
                 Text("保存")
             }
         },

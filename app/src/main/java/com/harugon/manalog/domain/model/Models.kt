@@ -18,7 +18,44 @@ data class ManualSessionData(
     val start: Long,
     val end: Long,
     val memo: String?,
+    /** 学習グループ（任意） */
+    val groupId: Long? = null,
 )
+
+/**
+ * 学習グループ（例：「英語」＝Duolingo・AnkiDroid）。グループごとに1日の目標を持つ。
+ * アプリは1つのグループにだけ所属できる。
+ */
+data class StudyGroup(
+    val id: Long,
+    val name: String,
+    val colorKey: String,
+    val packages: Set<String>,
+    /** 日付別の目標（変更は翌日から適用） */
+    val goals: List<GoalSetting>,
+    val sortOrder: Int,
+    /** この日以降の集計に含める */
+    val createdDate: LocalDate,
+)
+
+/** 1日の達成条件 */
+enum class AchievementMode {
+    /** 登録アプリすべての合計が1日の目標以上（標準） */
+    TOTAL,
+    /** すべての学習グループがそれぞれの目標以上 */
+    ALL_GROUPS,
+}
+
+data class GroupDayStats(
+    val groupId: Long,
+    val name: String,
+    val colorKey: String,
+    val seconds: Long,
+    val goalSeconds: Int,
+) {
+    val achieved: Boolean get() = seconds >= goalSeconds
+    val remainingSeconds: Long get() = (goalSeconds - seconds).coerceAtLeast(0)
+}
 
 /** 日付別の目標（effectiveDate 以降に適用） */
 data class GoalSetting(val effectiveDate: LocalDate, val goalSeconds: Int)
@@ -71,9 +108,16 @@ data class DayStats(
     /** 進行中（暫定）の区間を含むか */
     val hasProvisional: Boolean,
     val isRestDay: Boolean,
+    /** 学習グループ別の集計 */
+    val groups: List<GroupDayStats> = emptyList(),
+    /**
+     * 達成判定に使う目標秒数。合計モードでは goalSeconds、
+     * グループモードでは「今日の時間＋各グループの残り時間の合計」（達成時は今日の時間）。
+     */
+    val progressGoalSeconds: Int = goalSeconds,
 ) {
     val achieved: Boolean get() = status == DayStatus.ACHIEVED
-    val remainingSeconds: Long get() = (goalSeconds - totalSeconds).coerceAtLeast(0)
+    val remainingSeconds: Long get() = (progressGoalSeconds - totalSeconds).coerceAtLeast(0)
 }
 
 data class StreakSummary(
