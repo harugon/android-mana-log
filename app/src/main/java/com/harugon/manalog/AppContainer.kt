@@ -8,6 +8,8 @@ import com.harugon.manalog.data.usage.InstalledApps
 import com.harugon.manalog.data.usage.UsageAccess
 import com.harugon.manalog.data.usage.UsageCollector
 import com.harugon.manalog.data.ai.NanoCheerGenerator
+import com.harugon.manalog.launcher.AppIconManager
+import com.harugon.manalog.launcher.AppIconVariant
 import com.harugon.manalog.domain.usecase.CheerService
 import com.harugon.manalog.domain.usecase.LiveSessionManager
 import com.harugon.manalog.domain.usecase.SyncUseCase
@@ -28,6 +30,7 @@ class AppContainer(context: Context) {
     val collector by lazy { UsageCollector(database, repository, settingsRepository, usageAccess) }
     val notificationHelper by lazy { NotificationHelper(appContext) }
     val workScheduler by lazy { WorkScheduler(appContext) }
+    val appIconManager by lazy { AppIconManager(appContext) }
     val nanoGenerator by lazy { NanoCheerGenerator() }
     val cheerService by lazy { CheerService(settingsRepository, nanoGenerator) }
     val liveNotifier by lazy { LiveSessionNotifier(appContext) }
@@ -41,6 +44,8 @@ class AppContainer(context: Context) {
         workScheduler.cancelAll()
         notificationHelper.cancelAll()
         repository.resetAll()
+        // 初期化後は標準アイコンに戻す（アプリが裏に回ったときに切り替え）
+        settingsRepository.setPendingIcon(AppIconVariant.DEFAULT.name)
         WidgetUpdater.updateAll(appContext, repository.loadSnapshot())
     }
 }

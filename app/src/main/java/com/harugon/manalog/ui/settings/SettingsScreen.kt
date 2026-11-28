@@ -1,6 +1,14 @@
 package com.harugon.manalog.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -96,6 +104,33 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
                     )
                     TextButton(onClick = { vm.setZoneToDevice() }) { Text("端末のタイムゾーンに合わせる") }
                 }
+            }
+
+            var iconDialog by remember { mutableStateOf(false) }
+            val currentIcon = vm.currentIcon()
+            ClickableRow(onClick = { iconDialog = true }) {
+                AppIconPreview(currentIcon, size = 40.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("アプリアイコン")
+                    Text(
+                        "「${currentIcon.label}」・実績バッジで新しいアイコンが解放されます",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            }
+            if (iconDialog) {
+                AppIconDialog(
+                    current = currentIcon,
+                    longestStreak = s.streak.longest,
+                    onDismiss = { iconDialog = false },
+                    onSelect = {
+                        vm.selectIcon(it)
+                        iconDialog = false
+                    },
+                )
             }
 
             HorizontalDivider()
@@ -306,4 +341,91 @@ fun GoalPicker(value: Int, onChange: (Int) -> Unit, note: String? = null) {
             Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+@Composable
+fun AppIconPreview(variant: com.harugon.manalog.launcher.AppIconVariant, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Box(
+        modifier
+            .size(size)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(size * 0.23f))
+            .background(androidx.compose.ui.res.colorResource(variant.background)),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 108dp中72dpが可視領域のため1.5倍で描画してはみ出しを切り取る
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(variant.foreground),
+            contentDescription = null,
+            modifier = Modifier.requiredSize(size * 1.5f),
+        )
+    }
+}
+
+@Composable
+private fun AppIconDialog(
+    current: com.harugon.manalog.launcher.AppIconVariant,
+    longestStreak: Int,
+    onDismiss: () -> Unit,
+    onSelect: (com.harugon.manalog.launcher.AppIconVariant) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("アプリアイコン") },
+        text = {
+            Column {
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    com.harugon.manalog.launcher.AppIconVariant.entries.forEach { v ->
+                        val unlocked = v.isUnlocked(longestStreak)
+                        val selected = v == current
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(76.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .then(
+                                    if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium) else Modifier
+                                )
+                                .clickable(enabled = unlocked) { onSelect(v) }
+                                .padding(4.dp)
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = buildString {
+                                        append("${v.label}のアイコン")
+                                        if (selected) append("、使用中")
+                                        if (!unlocked) append("、${v.requiredStreak}日連続達成で解放")
+                                    }
+                                },
+                        ) {
+                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                AppIconPreview(v, 56.dp, Modifier.alpha(if (unlocked) 1f else 0.35f))
+                                if (!unlocked) Icon(androidx.compose.material.icons.Icons.Filled.Lock, contentDescription = null)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(v.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            Text(
+                                when {
+                                    selected -> "使用中"
+                                    unlocked -> " "
+                                    else -> "${v.requiredStreak}日で解放"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "アプリを閉じたときに切り替わります。ランチャーによっては、ホーム画面に置いたアイコンが一度消えたり、位置が変わったりすることがあります。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+    )
 }

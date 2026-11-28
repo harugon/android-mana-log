@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 代替アイコン前景：ゴールド（30日達成） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="945"
+    android:viewportHeight="945">
+    <group
+        android:translateX="157.5"
+        android:translateY="157.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M198,126a22,22 0 0,1 44,0V200H198Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M388,126a22,22 0 0,1 44,0V200H388Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M186,164H444a60,60 0 0,1 60,60V456a60,60 0 0,1 -60,60H186a60,60 0 0,1 -60,-60V224a60,60 0 0,1 60,-60Z" />
+        <path
+            android:fillColor="#FFC9D6EA"
+            android:pathData="M126,256H504V273H126Z" />
+        <path
+            android:fillColor="#FFF2B632"
+            android:pathData="M296,309C299,327 307,342 319,342C330,342 345,320 354,291C375,311 401,340 401,370C401,415 360,442 315,454C280,434 239,400 239,365C239,330 265,309 296,309Z" />
+        <path
+            android:fillColor="#FFFFF1B3"
+            android:pathData="M321,354C330,363 344,382 344,400C344,420 330,430 315,434C300,425 292,412 292,395C292,375 310,362 321,354Z" />
+    </group>
+</vector>

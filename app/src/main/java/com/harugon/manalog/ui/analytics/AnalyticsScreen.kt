@@ -219,6 +219,12 @@ private fun Badges(s: StatsBundle) {
                 }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "7日・30日・100日のバッジを獲得すると、新しいアプリアイコンを選べるようになります（設定 > アプリアイコン）。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

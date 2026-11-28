@@ -95,6 +95,30 @@ class AppScreenshotTest {
         compose.waitUntilText("計測状態")
         capture("07_settings")
 
+        // アプリアイコンの選択（最長8日なので「サンライズ（7日）」まで解放）
+        compose.onNodeWithText("アプリアイコン").performScrollTo().performClick()
+        compose.waitUntilText("アプリを閉じたときに切り替わります")
+        captureWithDialog("17_icon_picker")
+        compose.onNode(hasContentDescription("ゴールドのアイコン", substring = true)).performClick() // 未解放なので選べない
+        assertEquals(null, runBlocking { app.container.settingsRepository.current().pendingIcon })
+        compose.onNode(hasContentDescription("サンライズのアイコン", substring = true)).performClick()
+        compose.waitForIdle()
+        assertEquals("SUNRISE", runBlocking { app.container.settingsRepository.current().pendingIcon })
+        // アプリが裏に回ったときの切り替え
+        runBlocking { app.applyPendingIcon() }
+        assertEquals(com.harugon.manalog.launcher.AppIconVariant.SUNRISE, app.container.appIconManager.current())
+        val pm = app.packageManager
+        assertEquals(
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            pm.getComponentEnabledSetting(android.content.ComponentName(app, "com.harugon.manalog.launcher.IconDefault")),
+        )
+        // 標準に戻す
+        runBlocking {
+            app.container.settingsRepository.setPendingIcon("DEFAULT")
+            app.applyPendingIcon()
+        }
+        assertEquals(com.harugon.manalog.launcher.AppIconVariant.DEFAULT, app.container.appIconManager.current())
+
         compose.onNodeWithText("応援通知").performClick()
         compose.waitUntilText("静音時間")
         capture("08_notification_settings")
@@ -199,6 +223,27 @@ class AppScreenshotTest {
         scenario.close()
     }
 
+    /** ダイアログ（別ウィンドウ）を画面に重ねて保存 */
+    private fun captureWithDialog(name: String) {
+        compose.waitForIdle()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        scenario.onActivity { activity ->
+            val base = activity.window.decorView.rootView.drawToBitmap()
+            val global = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
+            val views = global.javaClass.getDeclaredField("mViews").apply { isAccessible = true }.get(global) as List<*>
+            val canvas = android.graphics.Canvas(base)
+            views.filterIsInstance<android.view.View>().filter { it !== activity.window.decorView && it.width > 0 }.forEach { v ->
+                canvas.drawColor(android.graphics.Color.argb(110, 0, 0, 0))
+                val loc = IntArray(2).also { v.getLocationOnScreen(it) }
+                val bmp = v.drawToBitmap()
+                val left = if (loc[0] > 0) loc[0] else (base.width - bmp.width) / 2
+                val top = if (loc[1] > 0) loc[1] else (base.height - bmp.height) / 2
+                canvas.drawBitmap(bmp, left.toFloat(), top.toFloat(), null)
+            }
+            save(base, name)
+        }
+    }
+
     private fun captureRegion(name: String, heightDp: Int) {
         compose.waitForIdle()
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
@@ -293,6 +338,27 @@ class AppScreenshotTest {
             draw(canvas)
         }
         File(outDir, "00_icons.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        // 代替アイコン（円形マスク）
+        val variants = listOf(
+            com.harugon.manalog.R.mipmap.ic_launcher, com.harugon.manalog.R.mipmap.ic_launcher_night,
+            com.harugon.manalog.R.mipmap.ic_launcher_sunrise, com.harugon.manalog.R.mipmap.ic_launcher_gold,
+            com.harugon.manalog.R.mipmap.ic_launcher_legend,
+        )
+        val sheet = Bitmap.createBitmap(size * variants.size, size, Bitmap.Config.ARGB_8888)
+        val c2 = android.graphics.Canvas(sheet)
+        c2.drawColor(android.graphics.Color.rgb(230, 230, 230))
+        variants.forEachIndexed { i, res ->
+            val d = app.getDrawable(res) as android.graphics.drawable.AdaptiveIconDrawable
+            c2.save()
+            c2.translate((i * size).toFloat(), 0f)
+            c2.clipPath(circle)
+            val extra = size / 4
+            d.background.setBounds(-extra, -extra, size + extra, size + extra); d.background.draw(c2)
+            d.foreground.setBounds(-extra, -extra, size + extra, size + extra); d.foreground.draw(c2)
+            c2.restore()
+        }
+        File(outDir, "00_icon_variants.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private suspend fun seed(app: ManaLogApp, now: Long) {

@@ -8,4 +8,8 @@
     <color name="widget_muted">#FF404943</color>
     <color name="widget_track">#FFDBE5DD</color>
     <color name="brand_orange">#FFF6A23D</color>
+    <color name="ic_launcher_background_night">#FF12261C</color>
+    <color name="ic_launcher_background_sunrise">#FFF6A23D</color>
+    <color name="ic_launcher_background_gold">#FF1F3556</color>
+    <color name="ic_launcher_background_legend">#FF6B4BB8</color>
 </resources>

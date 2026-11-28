@@ -122,6 +122,25 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         cheerSeed.value = (cheerSeed.value + 1) % 50
     }
 
+    /** 現在のアイコン（切り替え待ちがあればそれ） */
+    fun currentIcon(): com.harugon.manalog.launcher.AppIconVariant {
+        val pending = stats.value?.snapshot?.settings?.pendingIcon
+        return pending?.let { runCatching { com.harugon.manalog.launcher.AppIconVariant.valueOf(it) }.getOrNull() }
+            ?: container.appIconManager.current()
+    }
+
+    fun selectIcon(variant: com.harugon.manalog.launcher.AppIconVariant) = viewModelScope.launch {
+        val longest = stats.value?.streak?.longest ?: 0
+        if (!variant.isUnlocked(longest)) return@launch
+        if (variant == container.appIconManager.current()) {
+            settingsRepository.setPendingIcon(null)
+            _messages.value = "アイコンを「${variant.label}」のままにしました"
+        } else {
+            settingsRepository.setPendingIcon(variant.name)
+            _messages.value = "アプリを閉じると、ホーム画面のアイコンが「${variant.label}」に変わります"
+        }
+    }
+
     fun markCelebrated(date: String) = viewModelScope.launch { settingsRepository.setCelebrated(date) }
 
     /** 画面表示中に Gemini Nano で当日のひとことを作る（推論は前面のときだけ許可されるため） */
