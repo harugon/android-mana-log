@@ -25,6 +25,7 @@
 - 応援通知（朝・未学習・目標未達・継続維持・再開・達成、静音時間・上限・間隔、1時間後に再通知）
 - 学習セッションの Live Update（Android 17 の `MetricStyle`：目標までのカウントダウン・今日の時間・連続日数）
 - ホーム画面ウィジェット（小/中、生成プレビュー）
+- 応援キャラクター「ともしび」（表情・アニメーション・達成時のお祝い）と、端末内の Gemini Nano による状況に合わせたひとこと（非対応端末ではテンプレート）
 - タブレット・折りたたみ端末ではナビゲーションレールに切り替え
 - CSV 出力、履歴削除、全データ初期化
 
@@ -63,6 +64,10 @@ app/src/main/java/com/harugon/manalog/
 | 学習セッション（Live Update） | ウィジェット |
 |---|---|
 | ![Live Update](docs/screenshots/11_live_update.png) | ![ウィジェット](docs/screenshots/12_widget.png) |
+
+| 応援キャラクター「ともしび」 | 達成した日のホーム |
+|---|---|
+| ![ともしび](docs/screenshots/16_mascot_moods.png) | ![達成](docs/screenshots/15_home_done.png) |
 
 ![タブレット](docs/screenshots/14_tablet_home.png)
 

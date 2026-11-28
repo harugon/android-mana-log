@@ -112,6 +112,47 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
             )
 
             HorizontalDivider()
+            SectionHeader("応援キャラクター")
+            val aiState by vm.aiCheerState.collectAsStateWithLifecycle()
+            val aiEnabled = s.snapshot.settings.aiCheerEnabled
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("AIでひとことを作る（Gemini Nano）")
+                    Text(
+                        "対応端末では、端末内のAI（Gemini Nano）がその日の状況に合わせて「ともしび」のひとことを作ります。" +
+                            "処理はすべて端末内で行われ、学習記録が外部に送られることはありません。非対応の端末ではあらかじめ用意したひとことを使います。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(checked = aiEnabled, onCheckedChange = { vm.setAiCheerEnabled(it) })
+            }
+            if (aiEnabled) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    StatusLine(
+                        "状態",
+                        when (aiState) {
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.OFF -> "確認中…"
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.UNAVAILABLE -> "この端末では利用できません"
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.DOWNLOADING -> "AIモデルを準備中"
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.READY -> "利用できます"
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.GENERATING -> "ひとことを作成中…"
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.ACTIVE -> "今日のひとことを作成済み"
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.FAILED -> "作成できませんでした（用意したひとことを使用中）"
+                        },
+                    )
+                    val canRegenerate = aiState in setOf(
+                        com.harugon.manalog.domain.usecase.CheerService.AiState.READY,
+                        com.harugon.manalog.domain.usecase.CheerService.AiState.ACTIVE,
+                        com.harugon.manalog.domain.usecase.CheerService.AiState.FAILED,
+                    )
+                    if (canRegenerate) {
+                        TextButton(onClick = { vm.refreshCheer(force = true) }) { Text("今日のひとことを作り直す") }
+                    }
+                }
+            }
+
+            HorizontalDivider()
             SectionHeader("計測状態")
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 StatusLine("使用状況へのアクセス", if (system.usageGranted) "許可済み" else "未許可")

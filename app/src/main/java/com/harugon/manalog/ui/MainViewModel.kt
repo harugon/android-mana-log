@@ -60,6 +60,16 @@ data class SystemStatus(
         get() = collection?.coverageStatus?.let { runCatching { CoverageStatus.valueOf(it) }.getOrNull() } ?: CoverageStatus.NEVER
 }
 
+/** ホームの「ともしび」 */
+data class CheerUi(
+    val message: String,
+    val mood: com.harugon.manalog.domain.logic.MascotMood,
+    val aiGenerated: Boolean,
+    /** 今日まだお祝いを再生していない（達成直後） */
+    val shouldCelebrate: Boolean,
+    val date: String,
+)
+
 class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private val repository = container.repository
@@ -89,6 +99,52 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         p.copy(collection = c)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SystemStatus())
 
+    private val cheerSeed = MutableStateFlow(0)
+
+    val cheer: StateFlow<CheerUi?> = combine(stats, cheerSeed) { s, seed ->
+        if (s == null) return@combine null
+        val settings = s.snapshot.settings
+        val ctx = container.cheerService.context(settings, s.calc, s.now)
+        val situation = ctx.homeSituation()
+        CheerUi(
+            message = container.cheerService.line(settings, ctx, situation, seed),
+            mood = ctx.mood(),
+            aiGenerated = seed == 0 && container.cheerService.isAiLine(settings, ctx, situation),
+            shouldCelebrate = ctx.achieved && settings.celebratedDate != ctx.date.toString(),
+            date = ctx.date.toString(),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val aiCheerState = container.cheerService.aiState
+
+    /** キャラクターをタップ：別のひとこと */
+    fun nextCheer() {
+        cheerSeed.value = (cheerSeed.value + 1) % 50
+    }
+
+    fun markCelebrated(date: String) = viewModelScope.launch { settingsRepository.setCelebrated(date) }
+
+    /** 画面表示中に Gemini Nano で当日のひとことを作る（推論は前面のときだけ許可されるため） */
+    fun refreshCheer(force: Boolean = false) = viewModelScope.launch {
+        runCatching {
+            val now = System.currentTimeMillis()
+            val snap = container.repository.loadSnapshot()
+            if (!snap.settings.onboardingCompleted) return@launch
+            val calc = StatsCalculator(snap.toStatsInput(now))
+            container.cheerService.refreshInForeground(snap.settings, container.cheerService.context(snap.settings, calc, now), now, force)
+            if (force) cheerSeed.value = 0
+        }
+    }
+
+    fun setAiCheerEnabled(v: Boolean) = viewModelScope.launch {
+        if (v) {
+            settingsRepository.setAiCheerEnabled(true)
+            refreshCheer()
+        } else {
+            container.cheerService.disable()
+        }
+    }
+
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
@@ -113,6 +169,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 container.syncUseCase.sync(evaluateNotifications = evaluateNotifications)
                 nowOverride.value = System.currentTimeMillis()
+                refreshCheer()
             } catch (_: Exception) {
             } finally {
                 _syncing.value = false

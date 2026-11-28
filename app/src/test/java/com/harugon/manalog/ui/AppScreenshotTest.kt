@@ -7,6 +7,11 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ActivityScenario
 import com.harugon.manalog.MainActivity
@@ -131,6 +136,60 @@ class AppScreenshotTest {
         compose.waitUntilText("凡例")
         capture("10_calendar_dark")
 
+        // 目標達成 → ともしびのお祝い（ジャンプ＋紙吹雪）
+        RuntimeEnvironment.setQualifiers("+notnight")
+        scenario.recreate()
+        compose.onNodeWithText("ホーム").performClick()
+        compose.waitUntilText("連続達成")
+        runBlocking {
+            val now = System.currentTimeMillis()
+            app.container.repository.saveManual(null, now - 5 * 60_000L, now - 60_000L, "単語", now)
+        }
+        compose.waitUntil(15_000) {
+            compose.onAllNodes(hasContentDescription("今日の目標達成", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        capture("15_home_done")
+
+        // キャラクターの表情一覧
+        scenario.onActivity { activity ->
+            activity.setContent {
+                com.harugon.manalog.ui.theme.ManaLogTheme {
+                    androidx.compose.material3.Surface {
+                        androidx.compose.foundation.layout.Column {
+                        androidx.compose.foundation.layout.Row(
+                            androidx.compose.ui.Modifier.padding(16.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                        ) {
+                            listOf(
+                                com.harugon.manalog.domain.logic.MascotMood.IDLE to "ふだん",
+                                com.harugon.manalog.domain.logic.MascotMood.CHEER to "応援",
+                                com.harugon.manalog.domain.logic.MascotMood.CELEBRATE to "お祝い",
+                                com.harugon.manalog.domain.logic.MascotMood.SLEEPY to "おやすみ",
+                            ).forEach { (mood, label) ->
+                                androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                    com.harugon.manalog.ui.mascot.Tomoshibi(mood, celebrateKey = 0, size = 84.dp)
+                                    androidx.compose.material3.Text(label)
+                                }
+                            }
+                        }
+                        // お祝い（ジャンプ＋紙吹雪）
+                        androidx.compose.foundation.layout.Box(
+                            androidx.compose.ui.Modifier.fillMaxWidth().height(220.dp),
+                            contentAlignment = androidx.compose.ui.Alignment.Center,
+                        ) {
+                            com.harugon.manalog.ui.mascot.ConfettiOverlay(trigger = 7, previewElapsedMillis = 520)
+                            com.harugon.manalog.ui.mascot.Tomoshibi(
+                                com.harugon.manalog.domain.logic.MascotMood.CELEBRATE, celebrateKey = 0, size = 120.dp, previewJump = -0.22f,
+                            )
+                        }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitUntilText("おやすみ")
+        captureRegion("16_mascot_moods", heightDp = 380)
+
         // タブレット（横向き）：ナビゲーションレールに切り替わる
         RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land-notnight")
         scenario.recreate()
@@ -138,6 +197,17 @@ class AppScreenshotTest {
         compose.waitUntilText("連続達成")
         capture("14_tablet_home")
         scenario.close()
+    }
+
+    private fun captureRegion(name: String, heightDp: Int) {
+        compose.waitForIdle()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        scenario.onActivity { activity ->
+            val full = activity.window.decorView.rootView.drawToBitmap()
+            val top = activity.window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
+            val h = (heightDp * activity.resources.displayMetrics.density).toInt()
+            save(Bitmap.createBitmap(full, 0, top, full.width, minOf(h, full.height - top)), name)
+        }
     }
 
     private fun drawView(view: android.view.View, wPx: Int, hPx: Int): Bitmap {

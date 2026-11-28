@@ -30,9 +30,18 @@ data class AppSettings(
     /** 学習セッションの Live Update（API 37 MetricStyle）を使う */
     val liveUpdateEnabled: Boolean = true,
     val liveSession: LiveSessionState? = null,
+    /** 端末内の Gemini Nano で応援メッセージを作る */
+    val aiCheerEnabled: Boolean = true,
+    val cheerCache: CheerCache? = null,
+    val cheerLastAttemptAt: Long? = null,
+    /** 達成のお祝いアニメーションを再生した日 */
+    val celebratedDate: String? = null,
 ) {
     val zone: ZoneId get() = runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault())
 }
+
+/** AIで作った当日の応援メッセージ */
+data class CheerCache(val date: String, val payload: String, val model: String?)
 
 /** ユーザーが開始した学習セッション（Live Update 表示中） */
 data class LiveSessionState(
@@ -59,6 +68,13 @@ class SettingsRepository(private val context: Context) {
         val LIVE_PKG = stringPreferencesKey("live_package")
         val LIVE_LAST_TOTAL = longPreferencesKey("live_last_total")
         val LIVE_LAST_PROGRESS = longPreferencesKey("live_last_progress_at")
+
+        val AI_CHEER = booleanPreferencesKey("ai_cheer_enabled")
+        val CHEER_DATE = stringPreferencesKey("cheer_date")
+        val CHEER_PAYLOAD = stringPreferencesKey("cheer_payload")
+        val CHEER_MODEL = stringPreferencesKey("cheer_model")
+        val CHEER_ATTEMPT = longPreferencesKey("cheer_last_attempt")
+        val CELEBRATED = stringPreferencesKey("celebrated_date")
 
         val N_ENABLED = booleanPreferencesKey("notif_enabled")
         val N_ACHIEVEMENT = booleanPreferencesKey("notif_achievement")
@@ -107,6 +123,10 @@ class SettingsRepository(private val context: Context) {
                 skipMorningWhenStreak = this[Keys.N_SKIP_MORNING] ?: d.skipMorningWhenStreak,
             ),
             liveUpdateEnabled = this[Keys.LIVE_ENABLED] ?: true,
+            aiCheerEnabled = this[Keys.AI_CHEER] ?: true,
+            cheerCache = this[Keys.CHEER_DATE]?.let { CheerCache(it, this[Keys.CHEER_PAYLOAD].orEmpty(), this[Keys.CHEER_MODEL]) },
+            cheerLastAttemptAt = this[Keys.CHEER_ATTEMPT],
+            celebratedDate = this[Keys.CELEBRATED],
             liveSession = this[Keys.LIVE_STARTED]?.let { started ->
                 LiveSessionState(
                     startedAt = started,
@@ -157,6 +177,25 @@ class SettingsRepository(private val context: Context) {
             it[Keys.LIVE_LAST_PROGRESS] = state.lastProgressAt
         }
     }
+
+    suspend fun setAiCheerEnabled(v: Boolean) = context.dataStore.edit {
+        it[Keys.AI_CHEER] = v
+        if (!v) { it.remove(Keys.CHEER_DATE); it.remove(Keys.CHEER_PAYLOAD); it.remove(Keys.CHEER_MODEL) }
+    }
+
+    suspend fun saveCheerCache(cache: CheerCache) = context.dataStore.edit {
+        it[Keys.CHEER_DATE] = cache.date
+        it[Keys.CHEER_PAYLOAD] = cache.payload
+        if (cache.model != null) it[Keys.CHEER_MODEL] = cache.model else it.remove(Keys.CHEER_MODEL)
+    }
+
+    suspend fun setCheerAttempt(at: Long) = context.dataStore.edit { it[Keys.CHEER_ATTEMPT] = at }
+
+    suspend fun clearCheerCache() = context.dataStore.edit {
+        it.remove(Keys.CHEER_DATE); it.remove(Keys.CHEER_PAYLOAD); it.remove(Keys.CHEER_MODEL); it.remove(Keys.CHEER_ATTEMPT)
+    }
+
+    suspend fun setCelebrated(date: String) = context.dataStore.edit { it[Keys.CELEBRATED] = date }
 
     suspend fun clearAll() = context.dataStore.edit { it.clear() }
 }

@@ -44,7 +44,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,6 +76,8 @@ import com.harugon.manalog.ui.common.AppIcon
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ManualEntryDialog
 import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.mascot.ConfettiOverlay
+import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.theme.LocalStatusColors
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
@@ -89,6 +93,16 @@ fun HomeScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenDay: (LocalDate)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showManual by remember { mutableStateOf(false) }
+    val cheer by vm.cheer.collectAsStateWithLifecycle()
+    var celebrateKey by remember { mutableIntStateOf(0) }
+    // 目標を達成した日に初めてホームを開いたら、お祝いを1回再生する
+    LaunchedEffect(cheer?.shouldCelebrate, cheer?.date) {
+        val c = cheer ?: return@LaunchedEffect
+        if (c.shouldCelebrate) {
+            celebrateKey++
+            vm.markCelebrated(c.date)
+        }
+    }
 
     fun launch(pkg: String?) {
         scope.launch {
@@ -130,12 +144,25 @@ fun HomeScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenDay: (LocalDate)
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             StatusBanners(s, system, onGrant = { context.tryStart(vm.usageSettingsIntent()) }, onOpenApps = onOpenApps)
+            cheer?.let { c ->
+                MascotCard(
+                    message = c.message,
+                    mood = c.mood,
+                    aiGenerated = c.aiGenerated,
+                    celebrateKey = celebrateKey,
+                    onTap = {
+                        vm.nextCheer()
+                        if (s.today.achieved) celebrateKey++
+                    },
+                )
+            }
             StreakCard(s)
             TodayCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
             StudyCard(s, vm, onLaunch = ::launch, onOpenApps = onOpenApps)
             WeekCard(s, onOpenDay)
             Spacer(Modifier.height(88.dp))
         }
+        ConfettiOverlay(trigger = celebrateKey, modifier = Modifier.padding(padding))
         if (showManual) {
             ManualEntryDialog(
                 zone = s.zone,

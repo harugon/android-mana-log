@@ -10,7 +10,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 学習セッションの Live Update（昇格通知）。インストール時に付与される通常権限 -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-    <!-- INTERNET権限は付与しない（利用時間・アプリ情報を外部送信しない） -->
+    <!-- INTERNET権限は付与しない（利用時間・アプリ情報を外部送信しない）。
+         ML Kit が利用状況ログ送信のために追加する INTERNET も除去する。
+         Gemini Nano のモデル取得と推論はシステムの AICore が行い、入力・出力は端末内で処理される -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
     <!-- 常駐フォアグラウンドサービスは使用しないため、WorkManagerが追加する宣言を除去 -->
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE"

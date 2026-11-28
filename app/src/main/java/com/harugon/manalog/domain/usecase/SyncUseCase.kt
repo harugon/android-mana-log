@@ -30,6 +30,7 @@ class SyncUseCase(
     private val notificationHelper: NotificationHelper,
     private val installedApps: InstalledApps,
     private val liveSession: LiveSessionManager,
+    private val cheerService: CheerService,
 ) {
     suspend fun sync(evaluateNotifications: Boolean = true, snoozeRequestId: String? = null, now: Long = System.currentTimeMillis()) {
         val result = collector.collect(now)
@@ -100,8 +101,23 @@ class SyncUseCase(
             // 学習セッションの Live Update で達成を伝えた場合は重ねて通知しない
             if (p.type == NotificationType.ACHIEVEMENT && live.achievedShown) continue
             val launch = if (p.type == NotificationType.ACHIEVEMENT) null else studyLaunchIntent(enabledApps.map { it.packageName })
-            notificationHelper.show(p, launch)
+            notificationHelper.show(withCheer(p, snapshot, calc, now), launch)
         }
+    }
+
+    /**
+     * 事実（残り時間など）はタイトルに、ともしびのひとこと（AI またはテンプレート）は本文に置く。
+     * ひとことは数字を含まないため、生成時点と通知時点で状況が変わっても矛盾しない。
+     */
+    private fun withCheer(
+        p: com.harugon.manalog.domain.logic.PlannedNotification,
+        snapshot: com.harugon.manalog.data.repository.DataSnapshot,
+        calc: StatsCalculator,
+        now: Long,
+    ): com.harugon.manalog.domain.logic.PlannedNotification {
+        val ctx = cheerService.context(snapshot.settings, calc, now)
+        val line = cheerService.line(snapshot.settings, ctx, com.harugon.manalog.domain.logic.CheerSituation.forNotification(p.type))
+        return if (p.type == NotificationType.ACHIEVEMENT) p.copy(text = line) else p.copy(title = p.text, text = line)
     }
 
     /** 未達通知のタップ先：最後に使った対象アプリを優先。起動できなければ null（アプリ選択画面へ） */
