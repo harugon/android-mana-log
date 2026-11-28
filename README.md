@@ -44,6 +44,23 @@
 - JDK 17 以上、Android SDK（compileSdk 36）が必要です。`local.properties` に `sdk.dir` を設定してください。
 - 画面描画テストのスクリーンショットは `app/build/screenshots/` に出力されます。
 
+## CI / リリース（GitHub Actions）
+
+`.github/workflows/android.yml` で、push・プルリクエストごとに **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します。
+
+リリース（GitHub Releases に APK を添付）は次のどちらかで作成します。
+
+- タグを push：`git tag v1.0.1 && git push origin v1.0.1`
+- 手動実行：Actions → Android CI → Run workflow で「バージョン」に `1.0.1` などを入力
+
+versionCode は Actions の実行番号、versionName はタグ（または入力したバージョン）になります。
+
+### 署名鍵
+
+リリース署名鍵（`keystore/manalog-release.jks`）とパスワード（`keystore/keystore.properties`）はリポジトリで管理しています。リポジトリを読める人は誰でもこの鍵で署名できるため、**Google Play で公開する前に新しい鍵を作り、GitHub Secrets に移すことを推奨**します。環境変数 `RELEASE_STORE_FILE`・`RELEASE_STORE_PASSWORD`・`RELEASE_KEY_ALIAS`・`RELEASE_KEY_PASSWORD` を設定すると、そちらが優先されます。
+
+証明書の SHA-256：`97:E1:3B:BB:05:C0:B6:51:40:7A:1B:DD:2A:59:C0:95:55:11:E3:C8:02:A7:7D:F1:EA:34:B9:DB:DE:4C:44:27`
+
 ## 構成
 
 ```

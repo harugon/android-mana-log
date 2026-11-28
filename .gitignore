@@ -12,3 +12,5 @@
 *.aab
 *.keystore
 *.jks
+# リリース署名鍵はリポジトリで管理する（Play 公開時は Secrets へ移行を推奨）
+!keystore/manalog-release.jks

@@ -1,0 +1,124 @@
+name: Android CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "リリースするバージョン（例: 1.0.1）。空欄ならビルドのみ"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: テスト・ビルド
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # ビルド番号を versionCode に使う（毎回増える）
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: バージョンを決める
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            v="${GITHUB_REF#refs/tags/v}"
+          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
+            v="${{ github.event.inputs.version }}"
+          else
+            v="1.0.0-ci.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "name=${v}" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=${v}" >> "$GITHUB_ENV"
+          echo "versionName=${v} / versionCode=${GITHUB_RUN_NUMBER}"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Android SDK（API 37）を準備
+        shell: bash
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;37.0.0" "platform-tools" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 単体テスト・画面テスト
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Lint
+        run: ./gradlew --no-daemon lintDebug
+
+      - name: リリースAPKをビルド（署名付き）
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: 署名を確認
+        shell: bash
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          "${ANDROID_HOME}/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | head -5
+          mkdir -p dist
+          cp "$APK" "dist/manalog-${{ steps.version.outputs.name }}.apk"
+
+      - name: APK をアップロード
+        uses: actions/upload-artifact@v4
+        with:
+          name: manalog-apk-${{ steps.version.outputs.name }}
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: テストレポート・スクリーンショットをアップロード
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ github.run_number }}
+          path: |
+            app/build/reports/
+            app/build/screenshots/
+          if-no-files-found: ignore
+
+    outputs:
+      version: ${{ steps.version.outputs.name }}
+
+  release:
+    name: GitHub Release
+    needs: build
+    # タグ v* の push、または手動実行でバージョンを指定したとき
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.version != '')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: manalog-apk-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: リリースを作成
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.build.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: まなログ v${{ needs.build.outputs.version }}
+          generate_release_notes: true
+          files: dist/*.apk
+          body: |
+            ## まなログ v${{ needs.build.outputs.version }}
+
+            Android 17（API 37）以上の端末にインストールできます。
+            下の APK をダウンロードし、端末で開いてインストールしてください（「提供元不明のアプリ」の許可が必要です）。
