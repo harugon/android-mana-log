@@ -51,6 +51,8 @@ data class ManualSessionEntity(
     val memo: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** 学習グループ（任意）。グループ削除時は null に戻す */
+    @ColumnInfo(name = "group_id") val groupId: Long? = null,
 )
 
 /** 日付別の目標。effective_date（yyyy-MM-dd）以降に適用。 */
@@ -98,4 +100,52 @@ data class CollectionStateEntity(
 data class RestDayEntity(
     @PrimaryKey @ColumnInfo(name = "local_date") val localDate: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+/** 学習グループ */
+@Entity(tableName = "study_group")
+data class StudyGroupEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(name = "color_key") val colorKey: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+/** 学習グループに所属するアプリ（アプリは1グループのみ） */
+@Entity(
+    tableName = "study_group_app",
+    primaryKeys = ["package_name"],
+    foreignKeys = [
+        ForeignKey(
+            entity = StudyGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["group_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["group_id"])],
+)
+data class StudyGroupAppEntity(
+    @ColumnInfo(name = "package_name") val packageName: String,
+    @ColumnInfo(name = "group_id") val groupId: Long,
+)
+
+/** 学習グループの日付別目標（effective_date 以降に適用） */
+@Entity(
+    tableName = "group_goal",
+    primaryKeys = ["group_id", "effective_date"],
+    foreignKeys = [
+        ForeignKey(
+            entity = StudyGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["group_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class GroupGoalEntity(
+    @ColumnInfo(name = "group_id") val groupId: Long,
+    @ColumnInfo(name = "effective_date") val effectiveDate: String,
+    @ColumnInfo(name = "goal_seconds") val goalSeconds: Int,
 )

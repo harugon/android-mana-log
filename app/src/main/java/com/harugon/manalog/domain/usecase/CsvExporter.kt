@@ -9,7 +9,7 @@ import java.time.format.DateTimeFormatter
  * 学習履歴のCSV出力（P1 / F15）。日別集計（record_type=day）と区間（record_type=session）を1ファイルに出力する。
  */
 object CsvExporter {
-    private const val HEADER = "record_type,date,start,end,seconds,goal_seconds,status,source,app_package,app_name,memo"
+    private const val HEADER = "record_type,date,start,end,seconds,goal_seconds,status,source,app_package,app_name,memo,group"
 
     fun export(snapshot: DataSnapshot, calc: StatsCalculator): String {
         val zone = snapshot.settings.zone
@@ -22,19 +22,24 @@ object CsvExporter {
         val start = calc.setupDate
         if (start != null && start <= calc.today) {
             calc.days(start, calc.today).forEach { d ->
-                sb.row("day", d.date.toString(), "", "", d.totalSeconds.toString(), d.goalSeconds.toString(), d.status.name, "", "", "", "")
+                sb.row("day", d.date.toString(), "", "", d.totalSeconds.toString(), d.goalSeconds.toString(), d.status.name, "", "", "", "", "")
+                d.groups.forEach { g ->
+                    sb.row("group_day", d.date.toString(), "", "", g.seconds.toString(), g.goalSeconds.toString(), if (g.achieved) "ACHIEVED" else "", "", "", "", "", g.name)
+                }
             }
         }
         snapshot.usage.sortedBy { it.start }.forEach { s ->
             sb.row(
                 "session", calc.dateOf(s.start).toString(), ts(s.start), ts(s.end), ((s.end - s.start) / 1000).toString(),
                 "", s.quality.name, "auto", s.packageName, names[s.packageName].orEmpty(), "",
+                snapshot.groups.firstOrNull { s.packageName in it.packages }?.name.orEmpty(),
             )
         }
         snapshot.manual.sortedBy { it.start }.forEach { m ->
             sb.row(
                 "session", calc.dateOf(m.start).toString(), ts(m.start), ts(m.end), ((m.end - m.start) / 1000).toString(),
                 "", "", "manual", "", "", m.memo.orEmpty(),
+                snapshot.groups.firstOrNull { it.id == m.groupId }?.name.orEmpty(),
             )
         }
         return sb.toString()

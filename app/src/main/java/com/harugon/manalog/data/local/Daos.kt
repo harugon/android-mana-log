@@ -155,3 +155,57 @@ interface RestDayDao {
     @Query("DELETE FROM rest_day WHERE local_date = :date")
     suspend fun delete(date: String)
 }
+
+@Dao
+interface StudyGroupDao {
+    @Query("SELECT * FROM study_group ORDER BY sort_order, id")
+    fun observeGroups(): Flow<List<StudyGroupEntity>>
+
+    @Query("SELECT * FROM study_group_app")
+    fun observeApps(): Flow<List<StudyGroupAppEntity>>
+
+    @Query("SELECT * FROM group_goal ORDER BY effective_date")
+    fun observeGoals(): Flow<List<GroupGoalEntity>>
+
+    @Query("SELECT * FROM study_group ORDER BY sort_order, id")
+    suspend fun getGroups(): List<StudyGroupEntity>
+
+    @Query("SELECT * FROM study_group_app")
+    suspend fun getApps(): List<StudyGroupAppEntity>
+
+    @Query("SELECT * FROM group_goal ORDER BY effective_date")
+    suspend fun getGoals(): List<GroupGoalEntity>
+
+    @Query("SELECT * FROM group_goal WHERE group_id = :groupId ORDER BY effective_date")
+    suspend fun goalsOf(groupId: Long): List<GroupGoalEntity>
+
+    @Insert
+    suspend fun insertGroup(entity: StudyGroupEntity): Long
+
+    @Upsert
+    suspend fun upsertGroup(entity: StudyGroupEntity)
+
+    @Query("DELETE FROM study_group WHERE id = :id")
+    suspend fun deleteGroup(id: Long)
+
+    @Query("DELETE FROM study_group_app WHERE group_id = :groupId")
+    suspend fun clearApps(groupId: Long)
+
+    @Query("DELETE FROM study_group_app WHERE package_name IN (:packages)")
+    suspend fun removePackages(packages: List<String>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertApps(list: List<StudyGroupAppEntity>)
+
+    @Upsert
+    suspend fun upsertGoal(entity: GroupGoalEntity)
+
+    @Query("DELETE FROM group_goal WHERE group_id = :groupId AND effective_date > :date")
+    suspend fun deleteGoalsAfter(groupId: Long, date: String)
+
+    @Query("UPDATE manual_session SET group_id = NULL WHERE group_id = :groupId")
+    suspend fun detachManual(groupId: Long)
+
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM study_group")
+    suspend fun maxSortOrder(): Int
+}

@@ -51,6 +51,8 @@ import com.harugon.manalog.ui.analytics.AnalyticsScreen
 import com.harugon.manalog.ui.apps.AppSelectScreen
 import com.harugon.manalog.ui.calendar.CalendarScreen
 import com.harugon.manalog.ui.calendar.DayDetailScreen
+import com.harugon.manalog.ui.groups.GroupEditScreen
+import com.harugon.manalog.ui.groups.GroupsScreen
 import com.harugon.manalog.ui.home.HomeScreen
 import com.harugon.manalog.ui.onboarding.OnboardingScreen
 import com.harugon.manalog.ui.settings.NotificationSettingsScreen
@@ -66,6 +68,9 @@ object Routes {
     const val APPS = MainActivity.ROUTE_APPS
     const val NOTIFICATIONS = "notifications"
     const val DAY = "day/{date}"
+    const val GROUPS = "groups"
+    const val GROUP_EDIT = "group/{id}"
+    fun groupEdit(id: Long?) = "group/${id ?: 0}"
     fun day(date: LocalDate) = "day/$date"
 }
 
@@ -156,7 +161,12 @@ private fun MainScaffold(
             // タブレット・折りたたみ端末では読みやすい幅に収める
             NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                 composable(Routes.HOME) {
-                    HomeScreen(vm, onOpenApps = { nav.navigate(Routes.APPS) }, onOpenDay = { nav.navigate(Routes.day(it)) })
+                    HomeScreen(
+                        vm,
+                        onOpenApps = { nav.navigate(Routes.APPS) },
+                        onOpenDay = { nav.navigate(Routes.day(it)) },
+                        onOpenGroups = { nav.navigate(Routes.GROUPS) },
+                    )
                 }
                 composable(Routes.CALENDAR) { CalendarScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
                 composable(Routes.ANALYTICS) { AnalyticsScreen(vm) }
@@ -165,7 +175,15 @@ private fun MainScaffold(
                         vm,
                         onOpenApps = { nav.navigate(Routes.APPS) },
                         onOpenNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                        onOpenGroups = { nav.navigate(Routes.GROUPS) },
                     )
+                }
+                composable(Routes.GROUPS) {
+                    GroupsScreen(vm, onBack = { nav.popBackStack() }, onEdit = { nav.navigate(Routes.groupEdit(it)) })
+                }
+                composable(Routes.GROUP_EDIT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                    val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
+                    GroupEditScreen(vm, id, onBack = { nav.popBackStack() })
                 }
                 composable(Routes.APPS) { AppSelectScreen(container, vm, onBack = { nav.popBackStack() }) }
                 composable(Routes.NOTIFICATIONS) { NotificationSettingsScreen(vm, onBack = { nav.popBackStack() }) }

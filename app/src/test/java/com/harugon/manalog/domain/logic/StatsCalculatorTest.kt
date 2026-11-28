@@ -1,6 +1,8 @@
 package com.harugon.manalog.domain.logic
 
+import com.harugon.manalog.domain.model.AchievementMode
 import com.harugon.manalog.domain.model.DayStatus
+import com.harugon.manalog.domain.model.StudyGroup
 import com.harugon.manalog.domain.model.GoalSetting
 import com.harugon.manalog.domain.model.ManualSessionData
 import com.harugon.manalog.domain.model.UsageSessionData
@@ -30,7 +32,79 @@ class StatsCalculatorTest {
         goals: List<GoalSetting> = listOf(GoalSetting(setupDate, 600)),
         coverage: List<TimeInterval> = fullCoverage(now),
         rest: Set<LocalDate> = emptySet(),
-    ) = StatsInput(zone, now, at(setupDate, 0), usage, manual, goals, coverage, rest)
+        groups: List<StudyGroup> = emptyList(),
+        mode: AchievementMode = AchievementMode.TOTAL,
+    ) = StatsInput(zone, now, at(setupDate, 0), usage, manual, goals, coverage, rest, groups = groups, achievementMode = mode)
+
+    private val english = StudyGroup(1, "英語", "blue", setOf("duo", "anki"), listOf(GoalSetting(setupDate, 600)), 0, setupDate)
+    private val license = StudyGroup(2, "資格", "orange", setOf("quiz"), listOf(GoalSetting(setupDate, 900)), 1, setupDate)
+
+    @Test
+    fun groupsSumAnyMemberAppAndGroupManual() {
+        val d = LocalDate.of(2026, 11, 10)
+        val calc = StatsCalculator(
+            input(
+                now = at(d, 22),
+                usage = listOf(usage("duo", at(d, 9), at(d, 9, 4)), usage("anki", at(d, 12), at(d, 12, 3)), usage("quiz", at(d, 20), at(d, 20, 5))),
+                manual = listOf(ManualSessionData(1, at(d, 21), at(d, 21, 3), "単語帳", groupId = 1), ManualSessionData(2, at(d, 21, 30), at(d, 21, 40), null)),
+                groups = listOf(english, license),
+            )
+        )
+        val day = calc.day(d)
+        val en = day.groups.first { it.groupId == 1L }
+        val li = day.groups.first { it.groupId == 2L }
+        assertEquals(600L, en.seconds) // Duolingo 4分 + Anki 3分 + 手動3分（どのアプリでも合計）
+        assertTrue(en.achieved)
+        assertEquals(300L, li.seconds)
+        assertFalse(li.achieved)
+        // 合計モード：全体 25分 >= 10分 で達成
+        assertEquals(DayStatus.ACHIEVED, day.status)
+    }
+
+    @Test
+    fun allGroupsModeRequiresEveryGroup() {
+        val d = LocalDate.of(2026, 11, 10)
+        val usage = listOf(usage("duo", at(d, 9), at(d, 9, 12)), usage("quiz", at(d, 20), at(d, 20, 5)))
+        val calc = StatsCalculator(input(now = at(d.plusDays(1), 12), usage = usage, groups = listOf(english, license), mode = AchievementMode.ALL_GROUPS))
+        val day = calc.day(d)
+        assertEquals("資格が未達なので未達", DayStatus.PARTIAL, day.status)
+        // 進み具合の目標：今日17分 + 資格の残り10分
+        assertEquals(17 * 60 + 600, day.progressGoalSeconds)
+        assertEquals(600L, day.remainingSeconds)
+
+        val done = StatsCalculator(
+            input(now = at(d.plusDays(1), 12), usage = usage + usage("quiz", at(d, 21), at(d, 21, 10)), groups = listOf(english, license), mode = AchievementMode.ALL_GROUPS)
+        )
+        assertEquals(DayStatus.ACHIEVED, done.day(d).status)
+        assertEquals(0L, done.day(d).remainingSeconds)
+    }
+
+    @Test
+    fun allGroupsModeWithoutGroupsFallsBackToTotal() {
+        val d = LocalDate.of(2026, 11, 10)
+        val calc = StatsCalculator(input(now = at(d, 22), usage = listOf(usage("a", at(d, 9), at(d, 9, 10))), mode = AchievementMode.ALL_GROUPS))
+        assertEquals(DayStatus.ACHIEVED, calc.day(d).status)
+    }
+
+    @Test
+    fun groupGoalChangeAndCreatedDate() {
+        val d = LocalDate.of(2026, 11, 10)
+        val g = english.copy(goals = listOf(GoalSetting(d, 300), GoalSetting(d.plusDays(1), 1200)), createdDate = d)
+        val calc = StatsCalculator(input(now = at(d.plusDays(1), 22), groups = listOf(g)))
+        assertTrue("作成前の日は集計しない", calc.day(d.minusDays(1)).groups.isEmpty())
+        assertEquals(300, calc.day(d).groups.single().goalSeconds)
+        assertEquals(1200, calc.day(d.plusDays(1)).groups.single().goalSeconds)
+    }
+
+    @Test
+    fun groupStreakCountsConsecutiveDays() {
+        val d8 = LocalDate.of(2026, 11, 8)
+        val sessions = (0..2).map { i -> val d = d8.plusDays(i.toLong()); usage("duo", at(d, 9), at(d, 9, 10)) } // 8,9,10日に英語達成
+        val calc = StatsCalculator(input(now = at(d8.plusDays(3), 12), usage = sessions, groups = listOf(english, license)))
+        val streaks = calc.groupStreaks()
+        assertEquals(3, streaks[1L]) // 今日（11日）は未達でも当日中は保持
+        assertEquals(0, streaks[2L])
+    }
 
     @Test
     fun t01_twoAppsReachGoal() {

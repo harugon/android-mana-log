@@ -86,7 +86,7 @@ import java.time.temporal.TemporalAdjusters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenDay: (LocalDate) -> Unit) {
+fun HomeScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenDay: (LocalDate) -> Unit, onOpenGroups: () -> Unit = {}) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val system by vm.systemStatus.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
@@ -158,6 +158,7 @@ fun HomeScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenDay: (LocalDate)
             }
             StreakCard(s)
             TodayCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
+            if (s.today.groups.isNotEmpty()) GroupsCard(s, onOpenGroups)
             StudyCard(s, vm, onLaunch = ::launch, onOpenApps = onOpenApps)
             WeekCard(s, onOpenDay)
             Spacer(Modifier.height(88.dp))
@@ -170,8 +171,9 @@ fun HomeScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenDay: (LocalDate)
                 initialDate = s.calc.today,
                 existing = null,
                 onDismiss = { showManual = false },
-                onSave = { start, end, memo ->
-                    vm.saveManual(null, start, end, memo)
+                groups = s.snapshot.groups,
+                onSave = { start, end, memo, groupId ->
+                    vm.saveManual(null, start, end, memo, groupId)
                     showManual = false
                 },
             )
@@ -287,13 +289,14 @@ private fun StreakCard(s: StatsBundle) {
 @Composable
 private fun TodayCard(s: StatsBundle, onOpenDetail: () -> Unit) {
     val today = s.today
-    val progress = (today.totalSeconds.toFloat() / today.goalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val progress = if (today.achieved) 1f else (today.totalSeconds.toFloat() / today.progressGoalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
     val statusText = when {
         today.achieved -> "今日の目標達成！おめでとう！"
         today.totalSeconds > 0 -> "あと${Format.duration(today.remainingSeconds)}で目標達成"
         else -> "今日も、少しだけ前へ。"
     }
-    val desc = "今日の学習 ${Format.duration(today.totalSeconds)}、目標 ${Format.duration(today.goalSeconds.toLong())}。$statusText"
+    val goalLabel = if (today.groups.isNotEmpty() && s.snapshot.settings.achievementMode == com.harugon.manalog.domain.model.AchievementMode.ALL_GROUPS) "すべてのグループの目標" else "目標 ${Format.duration(today.goalSeconds.toLong())}"
+    val desc = "今日の学習 ${Format.duration(today.totalSeconds)}、$goalLabel。$statusText"
     SectionCard(
         Modifier.clickable(onClickLabel = "今日の内訳を表示", onClick = onOpenDetail),
         title = "今日の学習",
@@ -319,7 +322,7 @@ private fun TodayCard(s: StatsBundle, onOpenDetail: () -> Unit) {
             Spacer(Modifier.width(20.dp))
             Column(Modifier.weight(1f)) {
                 Text(Format.duration(today.totalSeconds), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("目標 ${Format.duration(today.goalSeconds.toLong())}", style = MaterialTheme.typography.bodyMedium)
+                Text(goalLabel, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     statusText,
@@ -460,6 +463,62 @@ private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
         if (isToday) {
             Spacer(Modifier.height(2.dp))
             Box(Modifier.size(width = 16.dp, height = 3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+        }
+    }
+}
+
+/** 学習グループごとの今日の進み具合 */
+@Composable
+private fun GroupsCard(s: StatsBundle, onOpenGroups: () -> Unit) {
+    val allMode = s.snapshot.settings.achievementMode == com.harugon.manalog.domain.model.AchievementMode.ALL_GROUPS
+    SectionCard(Modifier.clickable(onClickLabel = "学習グループを開く", onClick = onOpenGroups), title = "学習グループ") {
+        if (allMode) {
+            Text(
+                "すべてのグループの目標を達成すると、今日の達成になります。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        s.today.groups.forEach { g ->
+            val streak = s.groupStreaks[g.groupId] ?: 0
+            val ratio = (g.seconds.toFloat() / g.goalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val label = buildString {
+                append("${g.name}、${Format.duration(g.seconds)}、目標 ${Format.duration(g.goalSeconds.toLong())}")
+                append(if (g.achieved) "、達成" else "、あと${Format.duration(g.remainingSeconds)}")
+                if (streak > 0) append("、${streak}日連続")
+            }
+            Column(Modifier.padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = label }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.harugon.manalog.ui.groups.GroupDot(g.colorKey)
+                    Spacer(Modifier.width(8.dp))
+                    Text(g.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (streak > 0) {
+                        Icon(
+                            painterResource(R.drawable.ic_flame),
+                            contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color.Unspecified,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text("${streak}日", style = MaterialTheme.typography.labelMedium)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        if (g.achieved) "達成！" else "${Format.minutesShort(g.seconds)} / ${g.goalSeconds / 60}分",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (g.achieved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { ratio },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = com.harugon.manalog.ui.groups.GroupColors.of(g.colorKey),
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    strokeCap = StrokeCap.Round,
+                    drawStopIndicator = {},
+                )
+            }
         }
     }
 }

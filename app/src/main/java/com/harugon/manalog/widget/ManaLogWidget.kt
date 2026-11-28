@@ -28,7 +28,7 @@ data class WidgetData(
     companion object {
         fun from(snapshot: DataSnapshot, calc: StatsCalculator): WidgetData {
             val today = calc.day(calc.today)
-            return WidgetData(calc.streak().current, today.totalSeconds, today.goalSeconds, snapshot.apps.any { it.enabled })
+            return WidgetData(calc.streak().current, today.totalSeconds, today.progressGoalSeconds, snapshot.apps.any { it.enabled })
         }
 
         /** ウィジェット選択画面のプレビュー用 */

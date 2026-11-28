@@ -38,6 +38,8 @@ data class AppSettings(
     val celebratedDate: String? = null,
     /** 次にアプリが裏に回ったときに切り替えるアイコン（AppIconVariant.name） */
     val pendingIcon: String? = null,
+    /** 1日の達成条件（合計 or すべての学習グループ） */
+    val achievementMode: com.harugon.manalog.domain.model.AchievementMode = com.harugon.manalog.domain.model.AchievementMode.TOTAL,
 ) {
     val zone: ZoneId get() = runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault())
 }
@@ -78,6 +80,7 @@ class SettingsRepository(private val context: Context) {
         val CHEER_ATTEMPT = longPreferencesKey("cheer_last_attempt")
         val CELEBRATED = stringPreferencesKey("celebrated_date")
         val PENDING_ICON = stringPreferencesKey("pending_icon")
+        val ACHIEVEMENT_MODE = stringPreferencesKey("achievement_mode")
 
         val N_ENABLED = booleanPreferencesKey("notif_enabled")
         val N_ACHIEVEMENT = booleanPreferencesKey("notif_achievement")
@@ -131,6 +134,9 @@ class SettingsRepository(private val context: Context) {
             cheerLastAttemptAt = this[Keys.CHEER_ATTEMPT],
             celebratedDate = this[Keys.CELEBRATED],
             pendingIcon = this[Keys.PENDING_ICON],
+            achievementMode = this[Keys.ACHIEVEMENT_MODE]
+                ?.let { runCatching { com.harugon.manalog.domain.model.AchievementMode.valueOf(it) }.getOrNull() }
+                ?: com.harugon.manalog.domain.model.AchievementMode.TOTAL,
             liveSession = this[Keys.LIVE_STARTED]?.let { started ->
                 LiveSessionState(
                     startedAt = started,
@@ -198,6 +204,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun clearCheerCache() = context.dataStore.edit {
         it.remove(Keys.CHEER_DATE); it.remove(Keys.CHEER_PAYLOAD); it.remove(Keys.CHEER_MODEL); it.remove(Keys.CHEER_ATTEMPT)
     }
+
+    suspend fun setAchievementMode(mode: com.harugon.manalog.domain.model.AchievementMode) =
+        context.dataStore.edit { it[Keys.ACHIEVEMENT_MODE] = mode.name }
 
     suspend fun setPendingIcon(name: String?) = context.dataStore.edit {
         if (name == null) it.remove(Keys.PENDING_ICON) else it[Keys.PENDING_ICON] = name

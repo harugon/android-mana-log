@@ -65,7 +65,7 @@ import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotifications: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotifications: () -> Unit, onOpenGroups: () -> Unit = {}) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val system by vm.systemStatus.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
@@ -87,6 +87,12 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
         ) {
             SectionHeader("学習")
             NavRow("登録アプリ", "${s.enabledApps.size}件のアプリを計測中", onClick = onOpenApps)
+            NavRow(
+                "学習グループ",
+                if (s.snapshot.groups.isEmpty()) "アプリをまとめてグループごとに目標を決める" else
+                    "${s.snapshot.groups.size}グループ・" + if (s.snapshot.settings.achievementMode == com.harugon.manalog.domain.model.AchievementMode.ALL_GROUPS) "すべてのグループで達成" else "合計時間で達成",
+                onClick = onOpenGroups,
+            )
             val pending = s.pendingGoalMinutes
             NavRow(
                 "1日の目標",
