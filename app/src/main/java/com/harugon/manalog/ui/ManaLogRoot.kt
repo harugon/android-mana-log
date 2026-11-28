@@ -2,8 +2,16 @@ package com.harugon.manalog.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.harugon.manalog.ui.home.tryStart
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -15,9 +23,6 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -111,50 +116,65 @@ private fun MainScaffold(
             vm.consumeMessage()
         }
     }
+    val context = LocalContext.current
     LaunchedEffect(requested) {
         val r = requested ?: return@LaunchedEffect
-        if (r == Routes.APPS) nav.navigate(Routes.APPS) { launchSingleTop = true }
+        when (r) {
+            Routes.APPS -> nav.navigate(Routes.APPS) { launchSingleTop = true }
+            MainActivity.ROUTE_STUDY -> {
+                // ウィジェットの「学習する」：学習セッションを開始して対象アプリを開く
+                val intent = vm.startStudy()
+                if (intent == null || !context.tryStart(intent)) nav.navigate(Routes.APPS) { launchSingleTop = true }
+            }
+        }
         onRouteConsumed()
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            if (topLevels.any { it.route == currentRoute }) {
-                NavigationBar {
-                    topLevels.forEach { item ->
-                        val selected = currentRoute == item.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { nav.navigateTopLevel(item.route) },
-                            icon = { Icon(if (selected) item.selected else item.unselected, contentDescription = null) },
-                            label = { Text(item.label) },
-                        )
-                    }
-                }
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { padding ->
-        NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.padding(bottom = padding.calculateBottomPadding()).consumeWindowInsets(padding)) {
-            composable(Routes.HOME) {
-                HomeScreen(vm, onOpenApps = { nav.navigate(Routes.APPS) }, onOpenDay = { nav.navigate(Routes.day(it)) })
-            }
-            composable(Routes.CALENDAR) { CalendarScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
-            composable(Routes.ANALYTICS) { AnalyticsScreen(vm) }
-            composable(Routes.SETTINGS) {
-                SettingsScreen(
-                    vm,
-                    onOpenApps = { nav.navigate(Routes.APPS) },
-                    onOpenNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+    // 画面幅に応じて下部ナビゲーションバー／ナビゲーションレールを切り替える（大画面対応）
+    val showNav = topLevels.any { it.route == currentRoute }
+    val layoutType = if (showNav) {
+        NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
+    } else {
+        NavigationSuiteType.None
+    }
+    NavigationSuiteScaffold(
+        navigationSuiteItems = {
+            topLevels.forEach { item ->
+                val selected = currentRoute == item.route
+                item(
+                    selected = selected,
+                    onClick = { nav.navigateTopLevel(item.route) },
+                    icon = { Icon(if (selected) item.selected else item.unselected, contentDescription = null) },
+                    label = { Text(item.label) },
                 )
             }
-            composable(Routes.APPS) { AppSelectScreen(container, vm, onBack = { nav.popBackStack() }) }
-            composable(Routes.NOTIFICATIONS) { NotificationSettingsScreen(vm, onBack = { nav.popBackStack() }) }
-            composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.StringType })) { entry ->
-                val date = entry.arguments?.getString("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                if (date != null) DayDetailScreen(vm, date, onBack = { nav.popBackStack() })
+        },
+        layoutType = layoutType,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            // タブレット・折りたたみ端末では読みやすい幅に収める
+            NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                composable(Routes.HOME) {
+                    HomeScreen(vm, onOpenApps = { nav.navigate(Routes.APPS) }, onOpenDay = { nav.navigate(Routes.day(it)) })
+                }
+                composable(Routes.CALENDAR) { CalendarScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
+                composable(Routes.ANALYTICS) { AnalyticsScreen(vm) }
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        vm,
+                        onOpenApps = { nav.navigate(Routes.APPS) },
+                        onOpenNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                    )
+                }
+                composable(Routes.APPS) { AppSelectScreen(container, vm, onBack = { nav.popBackStack() }) }
+                composable(Routes.NOTIFICATIONS) { NotificationSettingsScreen(vm, onBack = { nav.popBackStack() }) }
+                composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.StringType })) { entry ->
+                    val date = entry.arguments?.getString("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    if (date != null) DayDetailScreen(vm, date, onBack = { nav.popBackStack() })
+                }
             }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
         }
     }
 }

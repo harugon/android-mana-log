@@ -92,7 +92,7 @@ fun HomeScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenDay: (LocalDate)
 
     fun launch(pkg: String?) {
         scope.launch {
-            val intent = vm.studyLaunchIntent(pkg)
+            val intent = vm.startStudy(pkg)
             if (intent == null || !context.tryStart(intent)) onOpenApps()
         }
     }

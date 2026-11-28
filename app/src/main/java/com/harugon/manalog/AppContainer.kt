@@ -7,7 +7,10 @@ import com.harugon.manalog.data.repository.ManaLogRepository
 import com.harugon.manalog.data.usage.InstalledApps
 import com.harugon.manalog.data.usage.UsageAccess
 import com.harugon.manalog.data.usage.UsageCollector
+import com.harugon.manalog.domain.usecase.LiveSessionManager
 import com.harugon.manalog.domain.usecase.SyncUseCase
+import com.harugon.manalog.notification.LiveSessionNotifier
+import com.harugon.manalog.widget.WidgetUpdater
 import com.harugon.manalog.notification.NotificationHelper
 import com.harugon.manalog.worker.WorkScheduler
 
@@ -23,12 +26,17 @@ class AppContainer(context: Context) {
     val collector by lazy { UsageCollector(database, repository, settingsRepository, usageAccess) }
     val notificationHelper by lazy { NotificationHelper(appContext) }
     val workScheduler by lazy { WorkScheduler(appContext) }
-    val syncUseCase by lazy { SyncUseCase(database, repository, collector, notificationHelper, installedApps) }
+    val liveNotifier by lazy { LiveSessionNotifier(appContext) }
+    val liveSession by lazy {
+        LiveSessionManager(settingsRepository, repository, liveNotifier, notificationHelper, installedApps, workScheduler)
+    }
+    val syncUseCase by lazy { SyncUseCase(appContext, database, repository, collector, notificationHelper, installedApps, liveSession) }
 
     /** 全データ初期化：Worker停止・通知取消・DB/設定消去（仕様 11） */
     suspend fun resetAll() {
         workScheduler.cancelAll()
         notificationHelper.cancelAll()
         repository.resetAll()
+        WidgetUpdater.updateAll(appContext, repository.loadSnapshot())
     }
 }

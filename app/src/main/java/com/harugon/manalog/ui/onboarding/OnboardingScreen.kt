@@ -1,7 +1,6 @@
 package com.harugon.manalog.ui.onboarding
 
 import android.Manifest
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -166,7 +165,7 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
 
                     3 -> Button(onClick = { step++ }) { Text("次へ") }
                     else -> Button(onClick = {
-                        if (notify && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !container.notificationHelper.hasPermission()) {
+                        if (notify && !container.notificationHelper.hasPermission()) {
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             finish()
@@ -294,7 +293,7 @@ private fun NotificationStep(notify: Boolean, onChange: (Boolean) -> Unit) {
             Bullet("未学習・目標未達：${Format.minuteOfDay(d.notStarted.window.startMinute)}〜${Format.minuteOfDay(d.notStarted.window.endMinute)}")
             Bullet("連続記録の維持：${Format.minuteOfDay(d.streakKeep.window.startMinute)}〜${Format.minuteOfDay(d.streakKeep.window.endMinute)}")
             Bullet("静音時間（通知なし）：${Format.minuteOfDay(d.quiet.startMinute)}〜翌${Format.minuteOfDay(d.quiet.endMinute)}")
-            if (notify && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (notify) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "「はじめる」を押すと通知の許可を求めます。許可しなくても学習の記録は続きます。",

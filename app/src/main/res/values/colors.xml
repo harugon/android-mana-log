@@ -3,4 +3,9 @@
     <color name="brand_green">#FF27865D</color>
     <color name="ic_launcher_background">#FF27865D</color>
     <color name="splash_background">#FFF6FBF7</color>
+    <color name="widget_surface">#FFF6FBF7</color>
+    <color name="widget_on_surface">#FF171D19</color>
+    <color name="widget_muted">#FF404943</color>
+    <color name="widget_track">#FFDBE5DD</color>
+    <color name="brand_orange">#FFF6A23D</color>
 </resources>

@@ -29,6 +29,15 @@ class SnoozeWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 }
 
+/** 学習セッション（Live Update）の再判定。目標到達の見込み時刻ごろに実行する */
+class LiveCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as ManaLogApp).container
+        return runCatching { container.syncUseCase.sync() }
+            .fold(onSuccess = { Result.success() }, onFailure = { Result.retry() })
+    }
+}
+
 class WorkScheduler(private val context: Context) {
     private val wm get() = WorkManager.getInstance(context)
 
@@ -42,13 +51,24 @@ class WorkScheduler(private val context: Context) {
         wm.enqueueUniqueWork(SNOOZE_WORK, ExistingWorkPolicy.REPLACE, request)
     }
 
+    fun scheduleLiveCheck(delayMillis: Long) {
+        val request = OneTimeWorkRequestBuilder<LiveCheckWorker>().setInitialDelay(delayMillis, TimeUnit.MILLISECONDS).build()
+        wm.enqueueUniqueWork(LIVE_WORK, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    fun cancelLiveCheck() {
+        wm.cancelUniqueWork(LIVE_WORK)
+    }
+
     fun cancelAll() {
         wm.cancelUniqueWork(PERIODIC_WORK)
         wm.cancelUniqueWork(SNOOZE_WORK)
+        wm.cancelUniqueWork(LIVE_WORK)
     }
 
     companion object {
         const val PERIODIC_WORK = "manalog-periodic-sync"
         const val SNOOZE_WORK = "manalog-snooze"
+        const val LIVE_WORK = "manalog-live-session"
     }
 }

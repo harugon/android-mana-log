@@ -6,7 +6,7 @@
 
 - 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.1、改訂履歴あり）
 - applicationId：`com.harugon.manalog.app`
-- 対応OS：Android 10（API 29）以上
+- 対応OS：Android 17（API 37）以上
 
 ## アイコン
 
@@ -23,6 +23,9 @@
 - 学習カレンダー（達成／学習あり・未達／未学習／未計測／休息日を色と記号で表示）
 - 分析（過去7日間グラフ、週・月合計、アプリ別、実績バッジ、学習パターン）
 - 応援通知（朝・未学習・目標未達・継続維持・再開・達成、静音時間・上限・間隔、1時間後に再通知）
+- 学習セッションの Live Update（Android 17 の `MetricStyle`：目標までのカウントダウン・今日の時間・連続日数）
+- ホーム画面ウィジェット（小/中、生成プレビュー）
+- タブレット・折りたたみ端末ではナビゲーションレールに切り替え
 - CSV 出力、履歴削除、全データ初期化
 
 ## ビルド
@@ -56,5 +59,11 @@ app/src/main/java/com/harugon/manalog/
 | ホーム | カレンダー | 分析 | ダークモード |
 |---|---|---|---|
 | ![ホーム](docs/screenshots/02_home.png) | ![カレンダー](docs/screenshots/04_calendar.png) | ![分析](docs/screenshots/06_analytics.png) | ![ダーク](docs/screenshots/09_home_dark.png) |
+
+| 学習セッション（Live Update） | ウィジェット |
+|---|---|
+| ![Live Update](docs/screenshots/11_live_update.png) | ![ウィジェット](docs/screenshots/12_widget.png) |
+
+![タブレット](docs/screenshots/14_tablet_home.png)
 
 （Robolectric 上で実アプリを起動して撮影したものです。データはテスト用のサンプルです）

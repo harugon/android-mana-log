@@ -27,9 +27,21 @@ data class AppSettings(
     /** 学習タイムゾーン（初期値は端末のタイムゾーン） */
     val zoneId: String = ZoneId.systemDefault().id,
     val notification: NotificationConfig = NotificationConfig(),
+    /** 学習セッションの Live Update（API 37 MetricStyle）を使う */
+    val liveUpdateEnabled: Boolean = true,
+    val liveSession: LiveSessionState? = null,
 ) {
     val zone: ZoneId get() = runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault())
 }
+
+/** ユーザーが開始した学習セッション（Live Update 表示中） */
+data class LiveSessionState(
+    val startedAt: Long,
+    val packageName: String?,
+    /** 前回更新時の今日の学習秒数（進んでいるか＝学習中かの判定に使う） */
+    val lastTotalSeconds: Long,
+    val lastProgressAt: Long,
+)
 
 /**
  * 端末設定値（DataStore）。個別アプリの記録・集計は Room を単一の信頼できるデータ源とする。
@@ -41,6 +53,12 @@ class SettingsRepository(private val context: Context) {
         val CONSENT_AT = longPreferencesKey("consent_at")
         val SETUP_AT = longPreferencesKey("setup_at")
         val ZONE_ID = stringPreferencesKey("zone_id")
+
+        val LIVE_ENABLED = booleanPreferencesKey("live_update_enabled")
+        val LIVE_STARTED = longPreferencesKey("live_started_at")
+        val LIVE_PKG = stringPreferencesKey("live_package")
+        val LIVE_LAST_TOTAL = longPreferencesKey("live_last_total")
+        val LIVE_LAST_PROGRESS = longPreferencesKey("live_last_progress_at")
 
         val N_ENABLED = booleanPreferencesKey("notif_enabled")
         val N_ACHIEVEMENT = booleanPreferencesKey("notif_achievement")
@@ -88,6 +106,15 @@ class SettingsRepository(private val context: Context) {
                 minReminderIntervalMinutes = this[Keys.N_INTERVAL] ?: d.minReminderIntervalMinutes,
                 skipMorningWhenStreak = this[Keys.N_SKIP_MORNING] ?: d.skipMorningWhenStreak,
             ),
+            liveUpdateEnabled = this[Keys.LIVE_ENABLED] ?: true,
+            liveSession = this[Keys.LIVE_STARTED]?.let { started ->
+                LiveSessionState(
+                    startedAt = started,
+                    packageName = this[Keys.LIVE_PKG],
+                    lastTotalSeconds = this[Keys.LIVE_LAST_TOTAL] ?: 0L,
+                    lastProgressAt = this[Keys.LIVE_LAST_PROGRESS] ?: started,
+                )
+            },
         )
     }
 
@@ -117,6 +144,19 @@ class SettingsRepository(private val context: Context) {
     suspend fun setMaxReminders(value: Int) = context.dataStore.edit { it[Keys.N_MAX] = value.coerceIn(0, 5) }
     suspend fun setReminderInterval(minutes: Int) = context.dataStore.edit { it[Keys.N_INTERVAL] = minutes.coerceIn(60, 12 * 60) }
     suspend fun setSkipMorningWhenStreak(value: Boolean) = context.dataStore.edit { it[Keys.N_SKIP_MORNING] = value }
+
+    suspend fun setLiveUpdateEnabled(v: Boolean) = context.dataStore.edit { it[Keys.LIVE_ENABLED] = v }
+
+    suspend fun saveLiveSession(state: LiveSessionState?) = context.dataStore.edit {
+        if (state == null) {
+            it.remove(Keys.LIVE_STARTED); it.remove(Keys.LIVE_PKG); it.remove(Keys.LIVE_LAST_TOTAL); it.remove(Keys.LIVE_LAST_PROGRESS)
+        } else {
+            it[Keys.LIVE_STARTED] = state.startedAt
+            if (state.packageName != null) it[Keys.LIVE_PKG] = state.packageName else it.remove(Keys.LIVE_PKG)
+            it[Keys.LIVE_LAST_TOTAL] = state.lastTotalSeconds
+            it[Keys.LIVE_LAST_PROGRESS] = state.lastProgressAt
+        }
+    }
 
     suspend fun clearAll() = context.dataStore.edit { it.clear() }
 }

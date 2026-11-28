@@ -35,7 +35,7 @@ import java.util.TimeZone
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = ManaLogApp::class)
+@Config(sdk = [37], qualifiers = "w411dp-h891dp-xxhdpi", application = ManaLogApp::class)
 class AppScreenshotTest {
 
     @get:Rule
@@ -47,6 +47,10 @@ class AppScreenshotTest {
     @Before
     fun setUp() {
         TimeZone.setDefault(TimeZone.getTimeZone(zone))
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(
+            RuntimeEnvironment.getApplication(),
+            androidx.work.Configuration.Builder().setExecutor(androidx.work.testing.SynchronousExecutor()).build(),
+        )
     }
 
     @Test
@@ -100,6 +104,23 @@ class AppScreenshotTest {
             assertEquals(360L, calc.day(calc.today).totalSeconds)
         }
 
+        // 学習セッション（Live Update：MetricStyle の昇格通知）
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        runBlocking { assertTrue("学習セッションを開始できること", app.container.liveSession.start("com.ichi2.anki")) }
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        val live = org.robolectric.Shadows.shadowOf(nm).getNotification(com.harugon.manalog.notification.LiveSessionNotifier.ID_LIVE)
+        assertTrue("Live Update が投稿されること", live != null)
+        assertEquals("android.app.Notification\$MetricStyle", live.extras.getString(android.app.Notification.EXTRA_TEMPLATE))
+        assertTrue(live.isRequestPromotedOngoing)
+        assertTrue(live.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
+        assertTrue(live.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString().startsWith("学習中"))
+        renderNotification(app, live, "11_live_update")
+        runBlocking { app.container.liveSession.stop() }
+        assertTrue(org.robolectric.Shadows.shadowOf(nm).getNotification(com.harugon.manalog.notification.LiveSessionNotifier.ID_LIVE) == null)
+
+        // ホーム画面ウィジェット
+        renderWidgets(app)
+
         // ダークモード
         RuntimeEnvironment.setQualifiers("+night")
         scenario.recreate()
@@ -109,7 +130,61 @@ class AppScreenshotTest {
         compose.onNodeWithText("カレンダー").performClick()
         compose.waitUntilText("凡例")
         capture("10_calendar_dark")
+
+        // タブレット（横向き）：ナビゲーションレールに切り替わる
+        RuntimeEnvironment.setQualifiers("+w1280dp-h800dp-land-notnight")
+        scenario.recreate()
+        compose.onNodeWithText("ホーム").performClick()
+        compose.waitUntilText("連続達成")
+        capture("14_tablet_home")
         scenario.close()
+    }
+
+    private fun drawView(view: android.view.View, wPx: Int, hPx: Int): Bitmap {
+        view.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(wPx, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(hPx, android.view.View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, wPx, hPx)
+        val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(android.graphics.Color.rgb(205, 222, 214))
+        view.draw(android.graphics.Canvas(bmp))
+        return bmp
+    }
+
+    private fun save(bmp: Bitmap, name: String) {
+        File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** 通知の展開表示を描画（フレームワークのテンプレートを使用） */
+    private fun renderNotification(app: ManaLogApp, n: android.app.Notification, name: String) {
+        runCatching {
+            val rv = android.app.Notification.Builder.recoverBuilder(app, n).createBigContentView()
+                ?: android.app.Notification.Builder.recoverBuilder(app, n).createContentView()
+            val parent = android.widget.FrameLayout(app)
+            val view = rv.apply(app, parent)
+            val d = app.resources.displayMetrics.density
+            save(drawView(view, (380 * d).toInt(), (150 * d).toInt()), name)
+        }.onFailure { println("通知の描画をスキップ: $it") }
+    }
+
+    private fun renderWidgets(app: ManaLogApp) {
+        val snapshot = runBlocking { app.container.repository.loadSnapshot() }
+        val data = com.harugon.manalog.widget.WidgetData.from(
+            snapshot, com.harugon.manalog.domain.logic.StatsCalculator(snapshot.toStatsInput(System.currentTimeMillis())),
+        )
+        val d = app.resources.displayMetrics.density
+        val parent = android.widget.FrameLayout(app)
+        val medium = com.harugon.manalog.widget.WidgetUpdater.medium(app, data).apply(app, parent)
+        val small = com.harugon.manalog.widget.WidgetUpdater.small(app, data).apply(app, parent)
+        val m = drawView(medium, (300 * d).toInt(), (130 * d).toInt())
+        val sm = drawView(small, (180 * d).toInt(), (64 * d).toInt())
+        val out = Bitmap.createBitmap(m.width + sm.width + (24 * d).toInt(), m.height, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(out)
+        c.drawColor(android.graphics.Color.rgb(205, 222, 214))
+        c.drawBitmap(m, 0f, 0f, null)
+        c.drawBitmap(sm, m.width + 24 * d, 0f, null)
+        save(out, "12_widget")
     }
 
     /** ランチャーアイコン（円形・角丸マスク）、テーマアイコン、通知アイコンを描画して保存 */

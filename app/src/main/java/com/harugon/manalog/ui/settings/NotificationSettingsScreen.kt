@@ -2,7 +2,6 @@ package com.harugon.manalog.ui.settings
 
 import android.Manifest
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,21 +79,32 @@ fun NotificationSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text("通知が許可されていません。学習の記録は通知なしでも続きます。")
-                        TextButton(onClick = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                context.tryStart(
-                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                )
-                            }
-                        }) { Text("通知を許可する") }
+                        TextButton(onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("通知を許可する") }
                         TextButton(onClick = {
                             context.tryStart(
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             )
                         }) { Text("システムの通知設定を開く") }
                     }
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(top = 8.dp))
+            SectionHeader("学習セッション（Live Update）")
+            val liveEnabled = stats?.snapshot?.settings?.liveUpdateEnabled ?: true
+            SwitchRow(
+                "学習中のライブ表示",
+                "「学習をはじめる」を押すと、目標までの残り時間・今日の学習時間・連続日数をロック画面やステータスバーに表示します。目標を達成すると自動で終わります。",
+                liveEnabled,
+            ) { vm.setLiveUpdateEnabled(it) }
+            if (liveEnabled && !system.promotedAllowed) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        "ステータスバーへのライブ表示がオフになっています。オフの場合は通常の通知として表示されます。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { context.tryStart(vm.promotionSettingsIntent()) }) { Text("ライブ表示を許可する") }
                 }
             }
 

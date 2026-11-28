@@ -52,6 +52,8 @@ class StatsBundle(
 data class SystemStatus(
     val usageGranted: Boolean = false,
     val notificationGranted: Boolean = false,
+    /** Live Update（昇格通知）をユーザーが許可しているか */
+    val promotedAllowed: Boolean = true,
     val collection: CollectionStateEntity? = null,
 ) {
     val coverageStatus: CoverageStatus
@@ -98,6 +100,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         permissionState.value = permissionState.value.copy(
             usageGranted = container.usageAccess.hasPermission(),
             notificationGranted = container.notificationHelper.hasPermission(),
+            promotedAllowed = container.liveNotifier.canPromote(),
         )
     }
 
@@ -123,6 +126,27 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         if (preferred != null) container.installedApps.launchIntent(preferred)?.let { return it }
         val pkgs = stats.value?.enabledApps?.map { it.packageName } ?: return null
         return container.syncUseCase.studyLaunchIntent(pkgs)
+    }
+
+    /**
+     * 「学習をはじめる」：学習セッション（Live Update）を開始し、起動する対象アプリのIntentを返す。
+     * 起動できるアプリがない場合は null（アプリ選択画面へ）。
+     */
+    suspend fun startStudy(preferred: String? = null): Intent? {
+        val intent = studyLaunchIntent(preferred) ?: return null
+        val pkg = intent.`package` ?: intent.component?.packageName
+        // 画面が裏に回っても処理が続くようアプリ全体のスコープで開始する
+        (container.appContext as com.harugon.manalog.ManaLogApp).appScope.launch {
+            runCatching { container.liveSession.start(pkg) }
+        }
+        return intent
+    }
+
+    fun promotionSettingsIntent(): Intent = container.liveNotifier.promotionSettingsIntent()
+
+    fun setLiveUpdateEnabled(v: Boolean) = viewModelScope.launch {
+        settingsRepository.setLiveUpdateEnabled(v)
+        if (!v) container.liveSession.stop()
     }
 
     fun launchIntentFor(pkg: String): Intent? = container.installedApps.launchIntent(pkg)

@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">まなログ</string>
+    <string name="widget_description">連続達成日数と今日の学習時間を表示し、すぐに学習を始められます</string>
+    <string name="widget_study">学習する</string>
+    <string name="widget_sample_streak">12日連続</string>
+    <string name="widget_sample_today">6 / 10分</string>
+    <string name="widget_sample_status">あと4分で目標達成</string>
 </resources>

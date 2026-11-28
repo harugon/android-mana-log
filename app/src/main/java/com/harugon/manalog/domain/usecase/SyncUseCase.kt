@@ -14,6 +14,7 @@ import com.harugon.manalog.domain.logic.NotificationType
 import com.harugon.manalog.domain.logic.PlannerInput
 import com.harugon.manalog.domain.logic.StatsCalculator
 import com.harugon.manalog.notification.NotificationHelper
+import com.harugon.manalog.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -22,22 +23,33 @@ import java.time.Instant
  * 計測データの取得 → 集計 → 通知判定を行う。定期Worker・画面復帰・再通知の共通処理。
  */
 class SyncUseCase(
+    private val appContext: android.content.Context,
     private val db: ManaLogDatabase,
     private val repository: ManaLogRepository,
     private val collector: UsageCollector,
     private val notificationHelper: NotificationHelper,
     private val installedApps: InstalledApps,
+    private val liveSession: LiveSessionManager,
 ) {
     suspend fun sync(evaluateNotifications: Boolean = true, snoozeRequestId: String? = null, now: Long = System.currentTimeMillis()) {
         val result = collector.collect(now)
-        if (!evaluateNotifications) return
-        evaluate(result, snoozeRequestId, now)
-    }
-
-    private suspend fun evaluate(collectResult: UsageCollector.Result, snoozeRequestId: String?, now: Long) {
         val snapshot = repository.loadSnapshot()
+        WidgetUpdater.updateAll(appContext, snapshot, now)
         if (!snapshot.settings.onboardingCompleted) return
         val calc = StatsCalculator(snapshot.toStatsInput(now))
+        val live = liveSession.refresh(snapshot, calc, now)
+        if (!evaluateNotifications) return
+        evaluate(result, snapshot, calc, live, snoozeRequestId, now)
+    }
+
+    private suspend fun evaluate(
+        collectResult: UsageCollector.Result,
+        snapshot: com.harugon.manalog.data.repository.DataSnapshot,
+        calc: StatsCalculator,
+        live: LiveSessionManager.Result,
+        snoozeRequestId: String?,
+        now: Long,
+    ) {
         val today = calc.today
         val todayStats = calc.day(today)
         val streak = calc.streak()
@@ -85,6 +97,8 @@ class SyncUseCase(
                 )
             )
             if (id == -1L || !p.deliver) continue
+            // 学習セッションの Live Update で達成を伝えた場合は重ねて通知しない
+            if (p.type == NotificationType.ACHIEVEMENT && live.achievedShown) continue
             val launch = if (p.type == NotificationType.ACHIEVEMENT) null else studyLaunchIntent(enabledApps.map { it.packageName })
             notificationHelper.show(p, launch)
         }

@@ -8,6 +8,8 @@
         tools:ignore="ProtectedPermissions" />
     <!-- Android 13以降の通知（通知利用時のみ実行時に要求） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 学習セッションの Live Update（昇格通知）。インストール時に付与される通常権限 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- INTERNET権限は付与しない（利用時間・アプリ情報を外部送信しない） -->
     <!-- 常駐フォアグラウンドサービスは使用しないため、WorkManagerが追加する宣言を除去 -->
     <uses-permission
@@ -26,13 +28,11 @@
         android:name=".ManaLogApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.ManaLog"
-        tools:targetApi="36">
+        android:theme="@style/Theme.ManaLog">
 
         <activity
             android:name=".MainActivity"
@@ -49,6 +49,23 @@
         <receiver
             android:name=".notification.SnoozeReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".notification.LiveSessionReceiver"
+            android:exported="false" />
+
+        <!-- ホーム画面ウィジェット -->
+        <receiver
+            android:name=".widget.ManaLogWidgetProvider"
+            android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
 
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

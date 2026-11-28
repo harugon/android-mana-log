@@ -35,5 +35,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_ROUTE = "route"
         const val ROUTE_APPS = "apps"
+        /** ウィジェットの「学習する」：学習セッションを開始して対象アプリを開く */
+        const val ROUTE_STUDY = "study"
     }
 }

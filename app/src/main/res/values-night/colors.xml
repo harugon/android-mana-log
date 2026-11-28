@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_background">#FF101511</color>
+    <color name="widget_surface">#FF1B211D</color>
+    <color name="widget_on_surface">#FFDEE4DF</color>
+    <color name="widget_muted">#FFBFC9C1</color>
+    <color name="widget_track">#FF404943</color>
 </resources>
