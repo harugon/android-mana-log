@@ -113,7 +113,7 @@ fun GroupsScreen(vm: MainViewModel, onBack: () -> Unit, onEdit: (Long?) -> Unit)
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             Text(
-                "アプリをまとめて、グループごとに1日の目標を決められます。例：「英語」＝Duolingo・AnkiDroid で10分、「資格」＝問題集アプリで15分。グループ内のどのアプリで学習しても合計されます。",
+                "教科や分野ごとにグループを作り、1日の目標を決められます。例：「英語」＝Duolingo・AnkiDroid で10分、「数学」＝勉強タイマーで30分。グループ内のどのアプリで学習しても合計され、勉強タイマー・手動記録の教科としても使えます。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -143,7 +143,7 @@ fun GroupsScreen(vm: MainViewModel, onBack: () -> Unit, onEdit: (Long?) -> Unit)
                         Text(g.name, fontWeight = FontWeight.Medium)
                         Text(
                             "目標 ${(gs?.goalSeconds ?: currentGoal(g)) / 60}分・" +
-                                (if (appNames.isEmpty()) "アプリ未設定" else appNames.joinToString("、")),
+                                (if (appNames.isEmpty()) "アプリなし（タイマー・手動記録）" else appNames.joinToString("、")),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -248,7 +248,7 @@ fun GroupEditScreen(vm: MainViewModel, groupId: Long?, onBack: () -> Unit) {
                 value = name,
                 onValueChange = { name = it.take(20) },
                 label = { Text("グループ名") },
-                placeholder = { Text("例：英語") },
+                placeholder = { Text("例：英語、数学") },
                 singleLine = true,
                 isError = name.length > 12,
                 supportingText = { Text("12文字まで") },
@@ -286,7 +286,11 @@ fun GroupEditScreen(vm: MainViewModel, groupId: Long?, onBack: () -> Unit) {
             SectionHeader("アプリ")
             val apps = s.enabledApps
             if (apps.isEmpty()) {
-                Text("先に学習アプリを登録してください。", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "学習アプリが登録されていません。アプリを入れなくても、勉強タイマーや手動記録の教科として使えます。",
+                    modifier = Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             apps.forEach { app ->
                 val checked = app.packageName in selected
@@ -316,7 +320,7 @@ fun GroupEditScreen(vm: MainViewModel, groupId: Long?, onBack: () -> Unit) {
                 }
             }
             Text(
-                "アプリは1つのグループにだけ入れられます。手動記録は、記録するときにグループを選べます。",
+                "アプリは1つのグループにだけ入れられます（入れなくてもかまいません）。勉強タイマー・手動記録は、記録するときにグループを選べます。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),

@@ -31,6 +31,7 @@ class SyncUseCase(
     private val installedApps: InstalledApps,
     private val liveSession: LiveSessionManager,
     private val cheerService: CheerService,
+    private val studyTimer: StudyTimerManager,
 ) {
     suspend fun sync(evaluateNotifications: Boolean = true, snoozeRequestId: String? = null, now: Long = System.currentTimeMillis()) {
         val result = collector.collect(now)
@@ -39,7 +40,11 @@ class SyncUseCase(
         if (!snapshot.settings.onboardingCompleted) return
         val calc = StatsCalculator(snapshot.toStatsInput(now))
         val live = liveSession.refresh(snapshot, calc, now)
+        // 勉強タイマーのフェーズ切り替わり（アラームが遅れた場合の補い）
+        runCatching { studyTimer.reconcile(now) }
         if (!evaluateNotifications) return
+        // タイマーで勉強している間は「まだ学習していない」などの通知を送らない（終了・記録後に判定する）
+        if (studyTimer.isRunning()) return
         evaluate(result, snapshot, calc, live, snoozeRequestId, now)
     }
 

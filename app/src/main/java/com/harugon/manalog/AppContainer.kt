@@ -12,6 +12,8 @@ import com.harugon.manalog.launcher.AppIconManager
 import com.harugon.manalog.launcher.AppIconVariant
 import com.harugon.manalog.domain.usecase.CheerService
 import com.harugon.manalog.domain.usecase.LiveSessionManager
+import com.harugon.manalog.domain.usecase.StudyTimerManager
+import com.harugon.manalog.notification.StudyTimerNotifier
 import com.harugon.manalog.domain.usecase.SyncUseCase
 import com.harugon.manalog.notification.LiveSessionNotifier
 import com.harugon.manalog.widget.WidgetUpdater
@@ -37,12 +39,17 @@ class AppContainer(context: Context) {
     val liveSession by lazy {
         LiveSessionManager(settingsRepository, repository, liveNotifier, notificationHelper, installedApps, workScheduler)
     }
-    val syncUseCase by lazy { SyncUseCase(appContext, database, repository, collector, notificationHelper, installedApps, liveSession, cheerService) }
+    val studyTimerNotifier by lazy { StudyTimerNotifier(appContext) }
+    val studyTimer by lazy { StudyTimerManager(settingsRepository, repository, studyTimerNotifier, liveSession) }
+    val syncUseCase by lazy {
+        SyncUseCase(appContext, database, repository, collector, notificationHelper, installedApps, liveSession, cheerService, studyTimer)
+    }
 
     /** 全データ初期化：Worker停止・通知取消・DB/設定消去（仕様 11） */
     suspend fun resetAll() {
         workScheduler.cancelAll()
         notificationHelper.cancelAll()
+        studyTimerNotifier.cancelAll()
         repository.resetAll()
         // 初期化後は標準アイコンに戻す（アプリが裏に回ったときに切り替え）
         settingsRepository.setPendingIcon(AppIconVariant.DEFAULT.name)

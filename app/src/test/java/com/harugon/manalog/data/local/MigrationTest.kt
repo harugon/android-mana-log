@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** v1.0.0（DB v1）の利用者が v2（学習グループ）へ更新してもデータが残ること */
+/** v1.0.0（DB v1）の利用者が v2（学習グループ）・v3（勉強タイマー）へ更新してもデータが残ること */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37], application = android.app.Application::class)
 class MigrationTest {
@@ -39,7 +39,25 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate2To3KeepsManualRecordsAsManual() {
+        helper.createDatabase(DB3, 2).use { db ->
+            db.execSQL("INSERT INTO study_group (id, name, color_key, sort_order, created_at) VALUES (1, '英語', 'blue', 0, 1)")
+            db.execSQL("INSERT INTO manual_session (start_at, end_at, memo, created_at, updated_at, group_id) VALUES (5000, 65000, '単語', 1, 1, 1)")
+        }
+        // v3：勉強タイマー（manual_session.source の追加）
+        helper.runMigrationsAndValidate(DB3, 3, true).use { db ->
+            db.query("SELECT memo, group_id, source FROM manual_session").use { c ->
+                c.moveToFirst()
+                assertEquals("単語", c.getString(0))
+                assertEquals(1L, c.getLong(1))
+                assertEquals("既存の記録は手入力として扱う", "MANUAL", c.getString(2))
+            }
+        }
+    }
+
     private companion object {
+        const val DB3 = "migration-test-3"
         const val DB = "migration-test"
     }
 }

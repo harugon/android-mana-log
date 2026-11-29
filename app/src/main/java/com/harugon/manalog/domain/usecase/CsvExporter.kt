@@ -38,7 +38,7 @@ object CsvExporter {
         snapshot.manual.sortedBy { it.start }.forEach { m ->
             sb.row(
                 "session", calc.dateOf(m.start).toString(), ts(m.start), ts(m.end), ((m.end - m.start) / 1000).toString(),
-                "", "", "manual", "", "", m.memo.orEmpty(),
+                "", "", if (m.fromTimer) "timer" else "manual", "", "", m.memo.orEmpty(),
                 snapshot.groups.firstOrNull { it.id == m.groupId }?.name.orEmpty(),
             )
         }

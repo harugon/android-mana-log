@@ -22,8 +22,9 @@
 
 - 学習アプリの自動計測（Activity 遷移の統合、画面消灯・ロックでの区切り、重複の和集合計算、日界での分割）
 - 手動記録（追加・編集・削除）
+- **勉強タイマー**（教科ごと。ポモドーロ／カウントダウン／ストップウォッチ。集中した時間だけを教科の記録として保存し、目標・連続日数・カレンダーに反映。動作中は Live Update で表示し、集中・休憩の終わりを音とバイブでお知らせ。アプリを閉じても時刻ベースで正確に進む）
 - 1日の目標（日付別に保存、変更は翌日から適用）
-- 学習グループ（例：「英語」＝Duolingo・AnkiDroid で10分。グループ内のどのアプリでも合計、グループごとの目標・連続日数、達成条件を「合計」「すべてのグループ」から選択）
+- 学習グループ＝教科（例：「英語」＝Duolingo・AnkiDroid で10分、「数学」＝アプリなし・勉強タイマーで30分。グループ内のどのアプリでも合計、グループごとの目標・連続日数、達成条件を「合計」「すべてのグループ」から選択）
 - 連続達成（ストリーク）・最長記録・累計
 - 学習カレンダー（達成／学習あり・未達／未学習／未計測／休息日を色と記号で表示）
 - 分析（過去7日間グラフ、週・月合計、アプリ別、実績バッジ、学習パターン）
@@ -74,7 +75,7 @@ app/src/main/java/com/harugon/manalog/
 ├── domain/usecase    同期処理・CSV出力
 ├── worker            WorkManager（定期取得・再通知）
 ├── notification      通知表示・再通知アクション
-└── ui                Compose画面（onboarding / home / calendar / analytics / settings / apps）
+└── ui                Compose画面（onboarding / home / timer / calendar / analytics / settings / apps / groups）
 ```
 
 ## スクリーンショット
@@ -82,6 +83,10 @@ app/src/main/java/com/harugon/manalog/
 | ホーム | カレンダー | 分析 | ダークモード |
 |---|---|---|---|
 | ![ホーム](docs/screenshots/02_home.png) | ![カレンダー](docs/screenshots/04_calendar.png) | ![分析](docs/screenshots/06_analytics.png) | ![ダーク](docs/screenshots/09_home_dark.png) |
+
+| 勉強タイマー | タイマー動作中 | 終了して記録 | タイマーの Live Update |
+|---|---|---|---|
+| ![タイマー](docs/screenshots/20_timer.png) | ![動作中](docs/screenshots/21_timer_running.png) | ![記録](docs/screenshots/24_timer_finish.png) | ![通知](docs/screenshots/22_timer_live_update.png) |
 
 | 学習セッション（Live Update） | ウィジェット |
 |---|---|

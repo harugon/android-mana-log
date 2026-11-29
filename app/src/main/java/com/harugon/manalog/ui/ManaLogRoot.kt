@@ -17,10 +17,12 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -57,11 +59,13 @@ import com.harugon.manalog.ui.home.HomeScreen
 import com.harugon.manalog.ui.onboarding.OnboardingScreen
 import com.harugon.manalog.ui.settings.NotificationSettingsScreen
 import com.harugon.manalog.ui.settings.SettingsScreen
+import com.harugon.manalog.ui.timer.TimerScreen
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
 
 object Routes {
     const val HOME = "home"
+    const val TIMER = MainActivity.ROUTE_TIMER
     const val CALENDAR = "calendar"
     const val ANALYTICS = "analytics"
     const val SETTINGS = "settings"
@@ -78,6 +82,7 @@ private data class TopLevel(val route: String, val label: String, val selected: 
 
 private val topLevels = listOf(
     TopLevel(Routes.HOME, "ホーム", Icons.Filled.Home, Icons.Outlined.Home),
+    TopLevel(Routes.TIMER, "タイマー", Icons.Filled.Timer, Icons.Outlined.Timer),
     TopLevel(Routes.CALENDAR, "カレンダー", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
     TopLevel(Routes.ANALYTICS, "分析", Icons.Filled.BarChart, Icons.Outlined.BarChart),
     TopLevel(Routes.SETTINGS, "設定", Icons.Filled.Settings, Icons.Outlined.Settings),
@@ -126,6 +131,7 @@ private fun MainScaffold(
         val r = requested ?: return@LaunchedEffect
         when (r) {
             Routes.APPS -> nav.navigate(Routes.APPS) { launchSingleTop = true }
+            Routes.TIMER -> nav.navigateTopLevel(Routes.TIMER)
             MainActivity.ROUTE_STUDY -> {
                 // ウィジェットの「学習する」：学習セッションを開始して対象アプリを開く
                 val intent = vm.startStudy()
@@ -166,8 +172,10 @@ private fun MainScaffold(
                         onOpenApps = { nav.navigate(Routes.APPS) },
                         onOpenDay = { nav.navigate(Routes.day(it)) },
                         onOpenGroups = { nav.navigate(Routes.GROUPS) },
+                        onOpenTimer = { nav.navigateTopLevel(Routes.TIMER) },
                     )
                 }
+                composable(Routes.TIMER) { TimerScreen(vm, onAddSubject = { nav.navigate(Routes.groupEdit(null)) }) }
                 composable(Routes.CALENDAR) { CalendarScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
                 composable(Routes.ANALYTICS) { AnalyticsScreen(vm) }
                 composable(Routes.SETTINGS) {

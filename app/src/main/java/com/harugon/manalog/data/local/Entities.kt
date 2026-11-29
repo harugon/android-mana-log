@@ -53,7 +53,14 @@ data class ManualSessionEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     /** 学習グループ（任意）。グループ削除時は null に戻す */
     @ColumnInfo(name = "group_id") val groupId: Long? = null,
+    /** 記録元：MANUAL（手入力）/ TIMER（勉強タイマー） */
+    @ColumnInfo(name = "source", defaultValue = "MANUAL") val source: String = ManualSource.MANUAL,
 )
+
+object ManualSource {
+    const val MANUAL = "MANUAL"
+    const val TIMER = "TIMER"
+}
 
 /** 日付別の目標。effective_date（yyyy-MM-dd）以降に適用。 */
 @Entity(tableName = "goal_setting")

@@ -155,7 +155,7 @@ fun DayDetailScreen(vm: MainViewModel, date: LocalDate, onBack: () -> Unit) {
                     }
                     if (day.manualSeconds > 0) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            Text("手動記録", modifier = Modifier.weight(1f))
+                            Text("手動記録・タイマー", modifier = Modifier.weight(1f))
                             Text(Format.duration(day.manualSeconds))
                         }
                     }
@@ -246,16 +246,17 @@ private fun TimelineRow(
         }
 
         is TimelineItem.Manual -> {
+            val kind = if (item.data.fromTimer) "勉強タイマー" else "手動記録"
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clickable(onClickLabel = "編集") { onEdit(item.data) }
                     .padding(vertical = 8.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = "手動記録 $range $dur ${item.data.memo.orEmpty()}" },
+                    .semantics(mergeDescendants = true) { contentDescription = "$kind $range $dur ${item.data.memo.orEmpty()}" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("手動記録" + (item.data.memo?.let { "：$it" } ?: ""), fontWeight = FontWeight.Medium)
+                    Text(kind + (item.data.memo?.let { "：$it" } ?: ""), fontWeight = FontWeight.Medium)
                     Text("$range  $dur", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.Outlined.Edit, contentDescription = null)

@@ -20,11 +20,13 @@ import androidx.room.RoomDatabase
         StudyGroupAppEntity::class,
         GroupGoalEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         // v2：学習グループ（テーブル追加と manual_session.group_id の追加のみ）
         AutoMigration(from = 1, to = 2),
+        // v3：勉強タイマー（manual_session.source の追加のみ。既存の記録は MANUAL）
+        AutoMigration(from = 2, to = 3),
     ],
 )
 abstract class ManaLogDatabase : RoomDatabase() {
