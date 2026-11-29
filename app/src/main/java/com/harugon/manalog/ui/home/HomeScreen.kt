@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -91,9 +92,11 @@ fun HomeScreen(
     onOpenApps: () -> Unit,
     onOpenDay: (LocalDate) -> Unit,
     onOpenGroups: () -> Unit = {},
+    onOpenTimer: () -> Unit = {},
     onOpenForest: () -> Unit = {},
 ) {
     val stats by vm.stats.collectAsStateWithLifecycle()
+    val timer by vm.timer.collectAsStateWithLifecycle()
     val system by vm.systemStatus.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -151,6 +154,7 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             StatusBanners(s, system, onGrant = { context.tryStart(vm.usageSettingsIntent()) }, onOpenApps = onOpenApps)
+            timer?.let { t -> ActiveTimerCard(t, s, onOpenTimer) }
             cheer?.let { c ->
                 val growthPrefs = s.snapshot.settings.growth
                 val onTap = {
@@ -185,7 +189,7 @@ fun HomeScreen(
             StreakCard(s)
             TodayCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
             if (s.today.groups.isNotEmpty()) GroupsCard(s, onOpenGroups)
-            StudyCard(s, vm, onLaunch = ::launch, onOpenApps = onOpenApps)
+            StudyCard(s, vm, onLaunch = ::launch, onOpenApps = onOpenApps, onOpenTimer = onOpenTimer, timerActive = timer != null)
             WeekCard(s, onOpenDay)
             Spacer(Modifier.height(88.dp))
         }
@@ -394,7 +398,7 @@ private fun TodayCard(s: StatsBundle, onOpenDetail: () -> Unit) {
             }
             if (today.manualSeconds > 0) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    Text("手動記録", modifier = Modifier.weight(1f))
+                    Text("手動記録・タイマー", modifier = Modifier.weight(1f))
                     Text(Format.duration(today.manualSeconds))
                 }
             }
@@ -403,17 +407,42 @@ private fun TodayCard(s: StatsBundle, onOpenDetail: () -> Unit) {
 }
 
 @Composable
-private fun StudyCard(s: StatsBundle, vm: MainViewModel, onLaunch: (String?) -> Unit, onOpenApps: () -> Unit) {
+private fun StudyCard(
+    s: StatsBundle,
+    vm: MainViewModel,
+    onLaunch: (String?) -> Unit,
+    onOpenApps: () -> Unit,
+    onOpenTimer: () -> Unit,
+    timerActive: Boolean,
+) {
     SectionCard(title = "学習アプリ") {
         if (s.enabledApps.isEmpty()) {
-            Text("まだ学習アプリが登録されていません。", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "紙の教材で勉強するときは、勉強タイマーで教科ごとに記録できます。学習アプリを登録すると利用時間も自動で記録されます。",
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onOpenApps) { Text("アプリを選ぶ") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpenTimer) {
+                    Icon(Icons.Outlined.Timer, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("勉強タイマー")
+                }
+                OutlinedButton(onClick = onOpenApps) { Text("アプリを選ぶ") }
+            }
         } else {
             Button(onClick = { onLaunch(null) }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("学習をはじめる")
+            }
+            if (!timerActive) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onOpenTimer, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.Timer, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("勉強タイマーで記録する")
+                }
             }
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -559,6 +588,59 @@ private fun GroupsCard(s: StatsBundle, onOpenGroups: () -> Unit) {
                     drawStopIndicator = {},
                 )
             }
+        }
+    }
+}
+
+/** 動いている勉強タイマー（タップでタイマー画面へ） */
+@Composable
+private fun ActiveTimerCard(state: com.harugon.manalog.domain.logic.StudyTimerState, s: StatsBundle, onOpen: () -> Unit) {
+    val now by androidx.compose.runtime.produceState(System.currentTimeMillis(), state) {
+        while (true) {
+            value = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+    val d = com.harugon.manalog.domain.logic.StudyTimer.normalize(state, now).first
+    val subject = d.groupId?.let { id -> s.snapshot.groups.firstOrNull { it.id == id } }
+    val status = when {
+        d.completed -> "終了・記録待ち"
+        d.phase == com.harugon.manalog.domain.logic.TimerPhase.BREAK -> "休憩中"
+        d.isWaitingFocus -> "次の集中を待っています"
+        !d.isRunning -> "一時停止中"
+        else -> "集中中"
+    }
+    val clock = (d.remaining(now) ?: d.phaseElapsed(now)) / 1000
+    val clockText = if (clock >= 3600) "%d:%02d:%02d".format(clock / 3600, clock % 3600 / 60, clock % 60) else "%02d:%02d".format(clock / 60, clock % 60)
+    val label = "勉強タイマー、${subject?.name ?: "教科なし"}、$status、$clockText"
+    Card(
+        onClick = onOpen,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = label },
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (subject != null) {
+                        com.harugon.manalog.ui.groups.GroupDot(subject.colorKey, 10.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(subject?.name ?: "教科なし", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    status + "・集中 ${Format.minutesShort(d.focusMillis(now) / 1000)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Text(
+                clockText,
+                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
         }
     }
 }

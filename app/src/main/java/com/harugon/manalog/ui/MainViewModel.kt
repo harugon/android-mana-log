@@ -14,6 +14,7 @@ import com.harugon.manalog.domain.model.CoverageStatus
 import com.harugon.manalog.domain.model.DayStats
 import com.harugon.manalog.domain.model.StreakSummary
 import com.harugon.manalog.domain.usecase.CsvExporter
+import com.harugon.manalog.ui.common.Format
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +59,8 @@ data class SystemStatus(
     val notificationGranted: Boolean = false,
     /** Live Update（昇格通知）をユーザーが許可しているか */
     val promotedAllowed: Boolean = true,
+    /** 勉強タイマーのお知らせを時間ぴったりに出せるか */
+    val exactAlarmAllowed: Boolean = true,
     val collection: CollectionStateEntity? = null,
 ) {
     val coverageStatus: CoverageStatus
@@ -233,6 +236,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             usageGranted = container.usageAccess.hasPermission(),
             notificationGranted = container.notificationHelper.hasPermission(),
             promotedAllowed = container.liveNotifier.canPromote(),
+            exactAlarmAllowed = container.studyTimerNotifier.canScheduleExact(),
         )
     }
 
@@ -285,6 +289,48 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun launchIntentFor(pkg: String): Intent? = container.installedApps.launchIntent(pkg)
 
     fun appIcon(pkg: String) = container.installedApps.icon(pkg)
+
+    // ---- 勉強タイマー ----
+
+    /** 動いている（または終了して記録待ちの）タイマー */
+    val timer: StateFlow<com.harugon.manalog.domain.logic.StudyTimerState?> =
+        container.studyTimer.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun startTimer(mode: com.harugon.manalog.domain.logic.TimerMode, groupId: Long?) = viewModelScope.launch {
+        container.studyTimer.start(mode, groupId)
+        refreshPermissions()
+    }
+
+    fun pauseTimer() = viewModelScope.launch { container.studyTimer.pause() }
+    fun resumeTimer() = viewModelScope.launch { container.studyTimer.resume() }
+    fun skipBreak() = viewModelScope.launch { container.studyTimer.skipBreak() }
+
+    /** 画面の時計がフェーズの切り替わりに達したとき（お知らせ・通知を更新） */
+    fun reconcileTimer() = viewModelScope.launch { container.studyTimer.reconcile() }
+
+    fun finishTimer(memo: String?, record: Boolean, groupId: Long? = null) = viewModelScope.launch {
+        val subject = if (record) com.harugon.manalog.domain.usecase.StudyTimerManager.Subject(groupId) else null
+        val result = container.studyTimer.finish(memo, record, subject) ?: return@launch
+        _messages.value = when {
+            !record -> "タイマーの記録を破棄しました"
+            result.tooShort -> "1分未満のため記録しませんでした"
+            else -> "${Format.duration(result.recordedSeconds)}を記録しました"
+        }
+        if (result.recordedSeconds > 0) container.syncUseCase.sync(evaluateNotifications = true)
+    }
+
+    fun setTimerConfig(config: com.harugon.manalog.domain.logic.TimerConfig) = viewModelScope.launch {
+        settingsRepository.setTimerConfig(config)
+    }
+
+    fun setTimerSelection(mode: com.harugon.manalog.domain.logic.TimerMode, groupId: Long?) = viewModelScope.launch {
+        settingsRepository.setTimerSelection(mode, groupId)
+    }
+
+    fun setTimerKeepScreenOn(v: Boolean) = viewModelScope.launch { settingsRepository.setTimerKeepScreenOn(v) }
+
+    fun canScheduleExactAlarm(): Boolean = container.studyTimerNotifier.canScheduleExact()
+    fun exactAlarmSettingsIntent(): Intent = container.studyTimerNotifier.exactAlarmSettingsIntent()
 
     // ---- 手動記録 ----
 

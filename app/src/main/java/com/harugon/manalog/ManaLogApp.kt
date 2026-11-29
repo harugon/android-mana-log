@@ -22,6 +22,7 @@ class ManaLogApp : Application() {
         container = AppContainer(this)
         container.notificationHelper.createChannels()
         container.liveNotifier.createChannel()
+        container.studyTimerNotifier.createChannels()
         // アプリが裏に回ったら、選ばれたアイコンに切り替える（使用中に入口を変えると画面が閉じるため）
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {

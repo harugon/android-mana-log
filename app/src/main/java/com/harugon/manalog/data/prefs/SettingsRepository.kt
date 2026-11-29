@@ -13,6 +13,10 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.harugon.manalog.domain.logic.MinuteWindow
 import com.harugon.manalog.domain.logic.NotificationConfig
 import com.harugon.manalog.domain.logic.ReminderRule
+import com.harugon.manalog.domain.logic.StudyTimer
+import com.harugon.manalog.domain.logic.StudyTimerState
+import com.harugon.manalog.domain.logic.TimerConfig
+import com.harugon.manalog.domain.logic.TimerMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -41,11 +45,22 @@ data class AppSettings(
     val pendingIcon: String? = null,
     /** 1日の達成条件（合計 or すべての学習グループ） */
     val achievementMode: com.harugon.manalog.domain.model.AchievementMode = com.harugon.manalog.domain.model.AchievementMode.TOTAL,
+    /** 勉強タイマーの設定 */
+    val timer: TimerPrefs = TimerPrefs(),
     /** ともしび育成・学習の森（F20）の表示状態 */
     val growth: GrowthPrefs = GrowthPrefs(),
 ) {
     val zone: ZoneId get() = runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault())
 }
+
+/** 勉強タイマーの設定（前回の選択を覚えておく） */
+data class TimerPrefs(
+    val config: TimerConfig = TimerConfig(),
+    val lastMode: TimerMode = TimerMode.POMODORO,
+    val lastGroupId: Long? = null,
+    /** タイマーを動かしている間は画面を消さない */
+    val keepScreenOn: Boolean = true,
+)
 
 /**
  * 育成機能の設定と表示状態（仕様 12.3 / 14）。
@@ -108,6 +123,15 @@ class SettingsRepository(private val context: Context) {
         val PENDING_ICON = stringPreferencesKey("pending_icon")
         val ACHIEVEMENT_MODE = stringPreferencesKey("achievement_mode")
 
+        val TIMER_STATE = stringPreferencesKey("timer_state")
+        val TIMER_FOCUS = intPreferencesKey("timer_focus_min")
+        val TIMER_SHORT = intPreferencesKey("timer_short_break_min")
+        val TIMER_LONG = intPreferencesKey("timer_long_break_min")
+        val TIMER_LONG_EVERY = intPreferencesKey("timer_long_break_every")
+        val TIMER_COUNTDOWN = intPreferencesKey("timer_countdown_min")
+        val TIMER_MODE = stringPreferencesKey("timer_last_mode")
+        val TIMER_GROUP = longPreferencesKey("timer_last_group")
+        val TIMER_KEEP_SCREEN = booleanPreferencesKey("timer_keep_screen_on")
         val G_SEEN = stringSetPreferencesKey("growth_seen_rewards")
         val G_NOTIFIED = stringSetPreferencesKey("growth_notified_rewards")
         val G_INTRODUCED = booleanPreferencesKey("growth_introduced")
@@ -133,6 +157,9 @@ class SettingsRepository(private val context: Context) {
     enum class Rule(val key: String) { MORNING("morning"), NOT_STARTED("not_started"), GOAL_REMAINING("goal_remaining"), STREAK_KEEP("streak_keep"), RESUME("resume") }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
+
+    /** 動いている（または終了して記録待ちの）勉強タイマー */
+    val timerState: Flow<StudyTimerState?> = context.dataStore.data.map { StudyTimer.decode(it[Keys.TIMER_STATE]) }
 
     suspend fun current(): AppSettings = settings.first()
 
@@ -172,6 +199,18 @@ class SettingsRepository(private val context: Context) {
             achievementMode = this[Keys.ACHIEVEMENT_MODE]
                 ?.let { runCatching { com.harugon.manalog.domain.model.AchievementMode.valueOf(it) }.getOrNull() }
                 ?: com.harugon.manalog.domain.model.AchievementMode.TOTAL,
+            timer = TimerPrefs(
+                config = TimerConfig(
+                    focusMinutes = this[Keys.TIMER_FOCUS] ?: 25,
+                    shortBreakMinutes = this[Keys.TIMER_SHORT] ?: 5,
+                    longBreakMinutes = this[Keys.TIMER_LONG] ?: 15,
+                    longBreakEvery = this[Keys.TIMER_LONG_EVERY] ?: 4,
+                    countdownMinutes = this[Keys.TIMER_COUNTDOWN] ?: 30,
+                ).normalized(),
+                lastMode = this[Keys.TIMER_MODE]?.let { runCatching { TimerMode.valueOf(it) }.getOrNull() } ?: TimerMode.POMODORO,
+                lastGroupId = this[Keys.TIMER_GROUP],
+                keepScreenOn = this[Keys.TIMER_KEEP_SCREEN] ?: true,
+            ),
             growth = GrowthPrefs(
                 seenRewardIds = this[Keys.G_SEEN].orEmpty(),
                 notifiedRewardIds = this[Keys.G_NOTIFIED].orEmpty(),
@@ -258,6 +297,31 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setCelebrated(date: String) = context.dataStore.edit { it[Keys.CELEBRATED] = date }
+
+    // ---- 勉強タイマー ----
+
+    suspend fun currentTimer(): StudyTimerState? = timerState.first()
+
+    suspend fun saveTimer(state: StudyTimerState?) = context.dataStore.edit {
+        if (state == null) it.remove(Keys.TIMER_STATE) else it[Keys.TIMER_STATE] = StudyTimer.encode(state)
+    }
+
+    suspend fun setTimerConfig(config: TimerConfig) = context.dataStore.edit {
+        val c = config.normalized()
+        it[Keys.TIMER_FOCUS] = c.focusMinutes
+        it[Keys.TIMER_SHORT] = c.shortBreakMinutes
+        it[Keys.TIMER_LONG] = c.longBreakMinutes
+        it[Keys.TIMER_LONG_EVERY] = c.longBreakEvery
+        it[Keys.TIMER_COUNTDOWN] = c.countdownMinutes
+    }
+
+    /** 前回選んだモードと教科（次回の初期値） */
+    suspend fun setTimerSelection(mode: TimerMode, groupId: Long?) = context.dataStore.edit {
+        it[Keys.TIMER_MODE] = mode.name
+        if (groupId == null) it.remove(Keys.TIMER_GROUP) else it[Keys.TIMER_GROUP] = groupId
+    }
+
+    suspend fun setTimerKeepScreenOn(v: Boolean) = context.dataStore.edit { it[Keys.TIMER_KEEP_SCREEN] = v }
 
     // ---- ともしび育成・学習の森 ----
 

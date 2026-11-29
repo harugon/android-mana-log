@@ -8,6 +8,7 @@ import com.harugon.manalog.data.local.StudyGroupEntity
 import com.harugon.manalog.data.local.GoalSettingEntity
 import com.harugon.manalog.data.local.ManaLogDatabase
 import com.harugon.manalog.data.local.ManualSessionEntity
+import com.harugon.manalog.data.local.ManualSource
 import com.harugon.manalog.data.local.RestDayEntity
 import com.harugon.manalog.data.local.TrackedAppEntity
 import com.harugon.manalog.data.prefs.AppSettings
@@ -202,19 +203,46 @@ class ManaLogRepository(
     // ---- 手動記録 ----
 
     suspend fun saveManual(id: Long?, start: Long, end: Long, memo: String?, now: Long, groupId: Long? = null) {
-        val createdAt = id?.let { manualDao.get(it)?.createdAt } ?: now
+        val existing = id?.let { manualDao.get(it) }
         manualDao.upsert(
             ManualSessionEntity(
                 id = id ?: 0,
                 startAt = start,
                 endAt = end,
                 memo = memo?.trim()?.takeIf { it.isNotEmpty() },
-                createdAt = createdAt,
+                createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
                 groupId = groupId,
+                // 編集しても記録元（タイマー）は変えない
+                source = existing?.source ?: ManualSource.MANUAL,
             )
         )
     }
+
+    /**
+     * 勉強タイマーの集中区間を記録する（区間ごとに1件。一時停止・休憩の時間は含まない）。
+     * 削除済みの学習グループは「グループなし」にする。
+     */
+    suspend fun saveTimerSessions(segments: List<TimeInterval>, groupId: Long?, memo: String?, now: Long) = db.withTransaction {
+        val gid = groupId?.takeIf { id -> groupDao.getGroups().any { it.id == id } }
+        val text = memo?.trim()?.takeIf { it.isNotEmpty() }?.take(100)
+        segments.filter { !it.isEmpty }.forEach { seg ->
+            manualDao.upsert(
+                ManualSessionEntity(
+                    startAt = seg.start,
+                    endAt = seg.end,
+                    memo = text,
+                    createdAt = now,
+                    updatedAt = now,
+                    groupId = gid,
+                    source = ManualSource.TIMER,
+                )
+            )
+        }
+    }
+
+    /** 学習グループ（教科）の一覧 */
+    suspend fun loadGroups(): List<StudyGroup> = buildGroups(groupDao.getGroups(), groupDao.getApps(), groupDao.getGoals())
 
     suspend fun deleteManual(id: Long) = manualDao.delete(id)
 
@@ -299,7 +327,7 @@ internal fun com.harugon.manalog.data.local.UsageSessionEntity.toModel() = Usage
     quality = runCatching { SessionQuality.valueOf(quality) }.getOrDefault(SessionQuality.CUT),
 )
 
-internal fun ManualSessionEntity.toModel() = ManualSessionData(id, startAt, endAt, memo, groupId)
+internal fun ManualSessionEntity.toModel() = ManualSessionData(id, startAt, endAt, memo, groupId, fromTimer = source == ManualSource.TIMER)
 
 private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 

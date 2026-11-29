@@ -20,6 +20,8 @@ data class ManualSessionData(
     val memo: String?,
     /** 学習グループ（任意） */
     val groupId: Long? = null,
+    /** 勉強タイマーで記録した */
+    val fromTimer: Boolean = false,
 )
 
 /**
