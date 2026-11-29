@@ -37,5 +37,7 @@ class MainActivity : ComponentActivity() {
         const val ROUTE_APPS = "apps"
         /** ウィジェットの「学習する」：学習セッションを開始して対象アプリを開く */
         const val ROUTE_STUDY = "study"
+        /** 学習の森（ともしび育成ウィジェットから） */
+        const val ROUTE_FOREST = "forest"
     }
 }

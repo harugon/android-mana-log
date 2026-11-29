@@ -19,6 +19,11 @@ enum class CheerSituation(val label: String) {
     HOME_PROGRESS("ホーム途中"),
     HOME_DONE("ホーム達成"),
     HOME_NIGHT("夜"),
+    HOME_REST("休息日"),
+    HOME_RETURN("おかえり"),
+    NEAR_LEVEL_UP("成長間近"),
+    LEVEL_UP("成長"),
+    TREASURE("記念"),
     ;
 
     companion object {
@@ -47,12 +52,19 @@ data class CheerContext(
     val achieved: Boolean,
     val consecutiveMissedDays: Int,
     val yesterdayAchieved: Boolean,
+    /** 今日は休息日 */
+    val isRestDay: Boolean = false,
+    /** ともしびのレベルアップまでの残りが少ない（育成） */
+    val nearLevelUp: Boolean = false,
 ) {
     val isQuietNight: Boolean get() = minuteOfDay >= 22 * 60 || minuteOfDay < 6 * 60
 
     fun homeSituation(): CheerSituation = when {
         achieved -> CheerSituation.HOME_DONE
         isQuietNight -> CheerSituation.HOME_NIGHT
+        isRestDay && todaySeconds == 0L -> CheerSituation.HOME_REST
+        consecutiveMissedDays >= 3 && todaySeconds == 0L -> CheerSituation.HOME_RETURN
+        nearLevelUp -> CheerSituation.NEAR_LEVEL_UP
         todaySeconds > 0 -> CheerSituation.HOME_PROGRESS
         else -> CheerSituation.HOME_START
     }
@@ -117,6 +129,7 @@ object CheerBank {
             "ナイス！この調子で、ゆるく長く続けよう。",
         ),
         CheerSituation.HOME_START to listOf(
+            "今日の学びで、森に新しい芽が出るかも！",
             "今日は何から始める？ぼくはいつでも準備OK！",
             "最初の一分がいちばん大事。ぽちっといこう！",
             "ちょっとだけ始めてみよう。気づいたら進んでるよ。",
@@ -139,6 +152,36 @@ object CheerBank {
             "おやすみ前の数分でもOK。無理はしないでね。",
             "ぼくもそろそろ小さく灯るね。また明日！",
             "よく休むのも学びのうち。ぐっすりね。",
+        ),
+        CheerSituation.HOME_REST to listOf(
+            "今日はのんびりしよう。森もお休みの時間だね。",
+            "休むのも大事な一歩。森はちゃんと待ってるよ。",
+            "お休みの日は、ゆっくり深呼吸しようね。",
+            "今日は充電の日。また一緒に歩こうね。",
+        ),
+        CheerSituation.HOME_RETURN to listOf(
+            "おかえり！森もぼくも、ここで待っていたよ。",
+            "また会えたね！森の木もきみを覚えてるよ。",
+            "おかえりなさい。ほんの少しから、また始めよう。",
+            "久しぶり！森は何も変わらず、きみを待ってたよ。",
+        ),
+        CheerSituation.NEAR_LEVEL_UP to listOf(
+            "もう少しで、新しい景色が見られそうだよ！",
+            "あとちょっとで、ぼくが大きくなれそう！",
+            "森がそわそわしてる。もうすぐ何か起きるかも！",
+            "新しい景色まで、あとひと息だよ！",
+        ),
+        CheerSituation.LEVEL_UP to listOf(
+            "見て見て！きみの学びで森が大きくなったよ！",
+            "ぼく、ひとまわり大きくなったよ！ありがとう！",
+            "新しい景色が広がったね。一緒に眺めよう！",
+            "きみが積み重ねた時間が、森を育てたんだよ。",
+        ),
+        CheerSituation.TREASURE to listOf(
+            "一緒に歩いてきた記念に、新しい宝物が増えたよ！",
+            "続けてきたきみに、森からのプレゼントだよ！",
+            "宝物がひとつ増えたね。森がもっとにぎやかに！",
+            "毎日の足あとが、宝物になって届いたよ。",
         ),
     )
 

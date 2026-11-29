@@ -31,11 +31,13 @@ class SyncUseCase(
     private val installedApps: InstalledApps,
     private val liveSession: LiveSessionManager,
     private val cheerService: CheerService,
+    private val settingsRepository: com.harugon.manalog.data.prefs.SettingsRepository,
 ) {
     suspend fun sync(evaluateNotifications: Boolean = true, snoozeRequestId: String? = null, now: Long = System.currentTimeMillis()) {
         val result = collector.collect(now)
         val snapshot = repository.loadSnapshot()
         WidgetUpdater.updateAll(appContext, snapshot, now)
+        com.harugon.manalog.widget.TomoshibiWidgetUpdater.updateAll(appContext, snapshot, now)
         if (!snapshot.settings.onboardingCompleted) return
         val calc = StatsCalculator(snapshot.toStatsInput(now))
         val live = liveSession.refresh(snapshot, calc, now)
@@ -84,6 +86,7 @@ class SyncUseCase(
             snoozeRequestId = snoozeRequestId,
         )
         val planned = NotificationPlanner.plan(input)
+        val growthNotice = growthNotice(snapshot, now)
         if (todayStats.achieved) notificationHelper.cancelReminder()
         for (p in planned) {
             // 一意キーで記録できた場合のみ送信（WorkManagerの再実行による重複を防ぐ）
@@ -101,7 +104,14 @@ class SyncUseCase(
             // 学習セッションの Live Update で達成を伝えた場合は重ねて通知しない
             if (p.type == NotificationType.ACHIEVEMENT && live.achievedShown) continue
             val launch = if (p.type == NotificationType.ACHIEVEMENT) null else studyLaunchIntent(enabledApps.map { it.packageName })
-            notificationHelper.show(withCheer(p, snapshot, calc, now), launch)
+            var shown = withCheer(p, snapshot, calc, now)
+            // 日次目標の達成とレベルアップ・記念アイテムの解放が同時なら1件にまとめる（仕様 10）
+            if (p.type == NotificationType.ACHIEVEMENT && growthNotice != null) {
+                val (title, text) = growthNotice.second
+                shown = shown.copy(title = title, text = "$text 今日の目標も達成だよ！")
+                settingsRepository.markRewardsNotified(growthNotice.first)
+            }
+            notificationHelper.show(shown, launch)
         }
     }
 
@@ -118,6 +128,26 @@ class SyncUseCase(
         val ctx = cheerService.context(snapshot.settings, calc, now)
         val line = cheerService.line(snapshot.settings, ctx, com.harugon.manalog.domain.logic.CheerSituation.forNotification(p.type))
         return if (p.type == NotificationType.ACHIEVEMENT) p.copy(text = line) else p.copy(title = p.text, text = line)
+    }
+
+    /**
+     * 達成通知に添える育成の告知（報酬ID, (タイトル, 本文)）。育成専用の通知は送らない。
+     * 既存ユーザーの初回は、過去分を通知せず告知済みにする（アプリ内の初回案内でまとめて伝える）。
+     */
+    private suspend fun growthNotice(
+        snapshot: com.harugon.manalog.data.repository.DataSnapshot,
+        now: Long,
+    ): Pair<Set<String>, Pair<String, String>>? {
+        val prefs = snapshot.settings.growth
+        val growth = com.harugon.manalog.domain.logic.GrowthCalculator.compute(snapshot.toStatsInput(now))
+        if (!prefs.introduced) {
+            val reached = com.harugon.manalog.domain.logic.GrowthCalculator.reachedRewards(growth).mapTo(HashSet()) { it.id }
+            if (!reached.all { it in prefs.notifiedRewardIds }) settingsRepository.markRewardsNotified(reached)
+            return null
+        }
+        val c = com.harugon.manalog.domain.logic.GrowthCalculator.celebration(growth, prefs.seenRewardIds + prefs.notifiedRewardIds) ?: return null
+        val text = com.harugon.manalog.domain.logic.GrowthCalculator.notificationText(c) ?: return null
+        return c.rewardIds to text
     }
 
     /** 未達通知のタップ先：最後に使った対象アプリを優先。起動できなければ null（アプリ選択画面へ） */

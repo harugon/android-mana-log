@@ -31,6 +31,7 @@
 - 学習セッションの Live Update（Android 17 の `MetricStyle`：目標までのカウントダウン・今日の時間・連続日数）
 - ホーム画面ウィジェット（小/中、生成プレビュー）
 - 応援キャラクター「ともしび」（表情・アニメーション・達成時のお祝い）と、端末内の Gemini Nano による状況に合わせたひとこと（非対応端末ではテンプレート）
+- ともしび育成・学習の森（累計学習時間で10段階に成長するともしび、10段階の森、時間帯・季節の演出、森を散歩するともしび、最長連続達成の記念アイテム、アイテム図鑑、成長演出、育成ウィジェット、森の画像の保存・共有）
 - タブレット・折りたたみ端末ではナビゲーションレールに切り替え
 - CSV 出力、履歴削除、全データ初期化
 
@@ -74,7 +75,7 @@ app/src/main/java/com/harugon/manalog/
 ├── domain/usecase    同期処理・CSV出力
 ├── worker            WorkManager（定期取得・再通知）
 ├── notification      通知表示・再通知アクション
-└── ui                Compose画面（onboarding / home / calendar / analytics / settings / apps）
+└── ui                Compose画面（onboarding / home / calendar / analytics / settings / apps / forest / mascot）
 ```
 
 ## スクリーンショット
@@ -92,5 +93,23 @@ app/src/main/java/com/harugon/manalog/
 | ![ともしび](docs/screenshots/16_mascot_moods.png) | ![達成](docs/screenshots/15_home_done.png) |
 
 ![タブレット](docs/screenshots/14_tablet_home.png)
+
+### ともしび育成・学習の森
+
+| ホームの育成カード | 学習の森 | アイテム図鑑 | レベルアップ |
+|---|---|---|---|
+| ![育成カード](docs/screenshots/26_home_growth.png) | ![学習の森](docs/screenshots/28_forest.png) | ![図鑑](docs/screenshots/30_collection.png) | ![レベルアップ](docs/screenshots/33_level_up.png) |
+
+| ともしびの成長（Lv.1〜10） |
+|---|
+| ![成長](docs/screenshots/20_tomoshibi_levels.png) |
+
+| 森の発展（Lv.1〜10） | 時間帯 | 季節 |
+|---|---|---|
+| ![森](docs/screenshots/21_forest_stages.png) | ![時間帯](docs/screenshots/22_forest_time_of_day.png) | ![季節](docs/screenshots/23_forest_seasons.png) |
+
+| 初回案内（既存ユーザー） | ウィジェット |
+|---|---|
+| ![初回案内](docs/screenshots/25_growth_intro.png) | ![ウィジェット](docs/screenshots/37_widget_tomoshibi.png) |
 
 （Robolectric 上で実アプリを起動して撮影したものです。データはテスト用のサンプルです）

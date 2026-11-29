@@ -61,6 +61,8 @@ class AppScreenshotTest {
     @Test
     fun onboardingAndMainScreens() {
         val app = RuntimeEnvironment.getApplication() as ManaLogApp
+        // DataStore は同じプロセス内で共有されるため、先に動いたテストの設定を消してから始める
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) { app.container.repository.resetAll() }
         scenario = ActivityScenario.launch(MainActivity::class.java)
 
         renderIcons(app)

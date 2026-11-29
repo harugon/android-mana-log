@@ -129,6 +129,30 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
+        <!-- ともしび育成ウィジェット -->
+        <receiver
+            android:name=".widget.TomoshibiWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_tomoshibi_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tomoshibi_info" />
+        </receiver>
+
+        <!-- 学習の森の画像を共有するため（アプリのキャッシュのみ） -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             tools:node="remove" />
