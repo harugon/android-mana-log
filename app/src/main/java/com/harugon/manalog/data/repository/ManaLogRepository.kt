@@ -290,6 +290,7 @@ class ManaLogRepository(
     /**
      * 学習履歴（自動・手動・計測区間・通知履歴）を削除し、現在時刻から記録をやり直す。
      * 対象アプリと目標は保持する。削除前の日は「対象外」になる。
+     * ともしびのレベル・森・アイテムは履歴から算出するため初期状態に戻り、確認済みの報酬も初期化する。
      */
     suspend fun deleteHistory(now: Long) {
         db.withTransaction {
@@ -300,6 +301,7 @@ class ManaLogRepository(
             db.collectionStateDao().deleteAll()
         }
         settingsRepository.resetSetupAt(now)
+        settingsRepository.resetGrowthProgress()
     }
 
     /** 全データ初期化 */

@@ -37,6 +37,8 @@ class StatsBundle(
     val calc: StatsCalculator,
     val today: DayStats,
     val streak: StreakSummary,
+    /** ともしび育成・学習の森（確定区間から算出） */
+    val growth: com.harugon.manalog.domain.model.GrowthState,
 ) {
     val zone get() = snapshot.settings.zone
     /** 学習グループごとの連続達成日数 */
@@ -92,7 +94,8 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val stats: StateFlow<StatsBundle?> = combine(repository.snapshot, ticker, nowOverride) { snap, now, override ->
         val t = maxOf(now, override)
         val calc = StatsCalculator(snap.toStatsInput(t))
-        StatsBundle(snap, t, calc, calc.day(calc.today), calc.streak())
+        val growth = com.harugon.manalog.domain.logic.GrowthCalculator.compute(snap.toStatsInput(t))
+        StatsBundle(snap, t, calc, calc.day(calc.today), calc.streak(), growth)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** null の間は読み込み中 */
@@ -109,7 +112,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     val cheer: StateFlow<CheerUi?> = combine(stats, cheerSeed) { s, seed ->
         if (s == null) return@combine null
         val settings = s.snapshot.settings
-        val ctx = container.cheerService.context(settings, s.calc, s.now)
+        val ctx = container.cheerService.context(settings, s.calc, s.now, s.growth)
         val situation = ctx.homeSituation()
         CheerUi(
             message = container.cheerService.line(settings, ctx, situation, seed),
@@ -121,6 +124,58 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val aiCheerState = container.cheerService.aiState
+
+    // ---- ともしび育成・学習の森 ----
+
+    /**
+     * まだ見ていない成長演出。既存ユーザーの初回は過去分をまとめた案内（isIntroduction）にする。
+     * 報酬が何もない初回は、案内を出さずに導入済みにする。
+     */
+    val celebration: StateFlow<com.harugon.manalog.domain.model.GrowthCelebration?> = stats.map { s ->
+        if (s == null || !s.snapshot.settings.onboardingCompleted) return@map null
+        val g = s.snapshot.settings.growth
+        val c = if (g.introduced) {
+            com.harugon.manalog.domain.logic.GrowthCalculator.celebration(s.growth, g.seenRewardIds)
+        } else {
+            com.harugon.manalog.domain.logic.GrowthCalculator.celebration(s.growth, emptySet(), isIntroduction = true)
+        }
+        if (c == null && !g.introduced) settingsRepository.setGrowthIntroduced()
+        c
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** 成長演出を確認した（同じ報酬の演出を繰り返さない） */
+    fun acknowledgeCelebration(c: com.harugon.manalog.domain.model.GrowthCelebration) = viewModelScope.launch {
+        settingsRepository.markRewardsSeen(c.rewardIds)
+    }
+
+    /** 森の描画状態。時間帯・季節は端末の現地時刻で決める（演出のみ） */
+    fun forestScene(s: StatsBundle, now: Long = s.now): com.harugon.manalog.ui.forest.ForestScene =
+        com.harugon.manalog.ui.forest.ForestScenes.of(s.growth, s.snapshot.settings.growth, now)
+
+    fun setGrowthHomeVisible(v: Boolean) = viewModelScope.launch { settingsRepository.setGrowthHomeVisible(v) }
+    fun setGrowthHomeCollapsed(v: Boolean) = viewModelScope.launch { settingsRepository.setGrowthHomeCollapsed(v) }
+    fun setGrowthAnimation(v: Boolean) = viewModelScope.launch { settingsRepository.setGrowthAnimation(v) }
+    fun setForestTimeOfDay(v: Boolean) = viewModelScope.launch { settingsRepository.setForestTimeOfDay(v) }
+    fun setForestSeason(v: Boolean) = viewModelScope.launch { settingsRepository.setForestSeason(v) }
+
+    /** 森の画像を保存・共有する（P1） */
+    fun saveForestImage(bitmap: android.graphics.Bitmap, share: Boolean) = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                if (share) com.harugon.manalog.ui.forest.ForestImage.share(container.appContext, bitmap)
+                else com.harugon.manalog.ui.forest.ForestImage.saveToGallery(container.appContext, bitmap)
+            }
+        }
+        if (share) {
+            (result.getOrNull() as? Intent)?.let { intent -> _shareRequests.value = intent } ?: run { _messages.value = "画像を共有できませんでした" }
+        } else {
+            _messages.value = if (result.isSuccess) "森の画像を「ピクチャ」に保存しました" else "画像を保存できませんでした"
+        }
+    }
+
+    private val _shareRequests = MutableStateFlow<Intent?>(null)
+    val shareRequests: StateFlow<Intent?> = _shareRequests.asStateFlow()
+    fun consumeShareRequest() { _shareRequests.value = null }
 
     /** キャラクターをタップ：別のひとこと */
     fun nextCheer() {

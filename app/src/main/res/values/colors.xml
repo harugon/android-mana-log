@@ -6,6 +6,7 @@
     <color name="widget_surface">#FFF6FBF7</color>
     <color name="widget_on_surface">#FF171D19</color>
     <color name="widget_muted">#FF404943</color>
+    <color name="widget_label">#E6FFFFFF</color>
     <color name="widget_track">#FFDBE5DD</color>
     <color name="brand_orange">#FFF6A23D</color>
     <color name="ic_launcher_background_night">#FF12261C</color>

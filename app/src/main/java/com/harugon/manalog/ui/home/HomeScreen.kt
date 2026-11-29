@@ -93,6 +93,7 @@ fun HomeScreen(
     onOpenDay: (LocalDate) -> Unit,
     onOpenGroups: () -> Unit = {},
     onOpenTimer: () -> Unit = {},
+    onOpenForest: () -> Unit = {},
 ) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val timer by vm.timer.collectAsStateWithLifecycle()
@@ -102,6 +103,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     var showManual by remember { mutableStateOf(false) }
     val cheer by vm.cheer.collectAsStateWithLifecycle()
+    val celebration by vm.celebration.collectAsStateWithLifecycle()
     var celebrateKey by remember { mutableIntStateOf(0) }
     // 目標を達成した日に初めてホームを開いたら、お祝いを1回再生する
     LaunchedEffect(cheer?.shouldCelebrate, cheer?.date) {
@@ -154,16 +156,35 @@ fun HomeScreen(
             StatusBanners(s, system, onGrant = { context.tryStart(vm.usageSettingsIntent()) }, onOpenApps = onOpenApps)
             timer?.let { t -> ActiveTimerCard(t, s, onOpenTimer) }
             cheer?.let { c ->
-                MascotCard(
-                    message = c.message,
-                    mood = c.mood,
-                    aiGenerated = c.aiGenerated,
-                    celebrateKey = celebrateKey,
-                    onTap = {
-                        vm.nextCheer()
-                        if (s.today.achieved) celebrateKey++
-                    },
-                )
+                val growthPrefs = s.snapshot.settings.growth
+                val onTap = {
+                    vm.nextCheer()
+                    if (s.today.achieved) celebrateKey++
+                }
+                if (growthPrefs.homeVisible) {
+                    com.harugon.manalog.ui.forest.GrowthCard(
+                        growth = s.growth,
+                        scene = vm.forestScene(s),
+                        message = c.message,
+                        mood = c.mood,
+                        aiGenerated = c.aiGenerated,
+                        celebrateKey = celebrateKey,
+                        collapsed = growthPrefs.homeCollapsed,
+                        animate = growthPrefs.animation,
+                        onTapMascot = onTap,
+                        onToggleCollapsed = { vm.setGrowthHomeCollapsed(!growthPrefs.homeCollapsed) },
+                        onOpenForest = onOpenForest,
+                    )
+                } else {
+                    MascotCard(
+                        message = c.message,
+                        mood = c.mood,
+                        aiGenerated = c.aiGenerated,
+                        celebrateKey = celebrateKey,
+                        onTap = onTap,
+                        level = s.growth.level.level,
+                    )
+                }
             }
             StreakCard(s)
             TodayCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
@@ -173,6 +194,20 @@ fun HomeScreen(
             Spacer(Modifier.height(88.dp))
         }
         ConfettiOverlay(trigger = celebrateKey, modifier = Modifier.padding(padding))
+        // 成長演出（育成カードを表示しているときだけ。非表示でも学習の森で確認できる）
+        val growthCelebration = celebration
+        if (growthCelebration != null && s.snapshot.settings.growth.homeVisible) {
+            com.harugon.manalog.ui.forest.GrowthCelebrationDialog(
+                celebration = growthCelebration,
+                growth = s.growth,
+                animate = s.snapshot.settings.growth.animation,
+                onDismiss = { vm.acknowledgeCelebration(growthCelebration) },
+                onOpenForest = {
+                    vm.acknowledgeCelebration(growthCelebration)
+                    onOpenForest()
+                },
+            )
+        }
         if (showManual) {
             ManualEntryDialog(
                 zone = s.zone,

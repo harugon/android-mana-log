@@ -42,7 +42,10 @@ class AppContainer(context: Context) {
     val studyTimerNotifier by lazy { StudyTimerNotifier(appContext) }
     val studyTimer by lazy { StudyTimerManager(settingsRepository, repository, studyTimerNotifier, liveSession) }
     val syncUseCase by lazy {
-        SyncUseCase(appContext, database, repository, collector, notificationHelper, installedApps, liveSession, cheerService, studyTimer)
+        SyncUseCase(
+            appContext, database, repository, collector, notificationHelper, installedApps, liveSession, cheerService,
+            settingsRepository, studyTimer,
+        )
     }
 
     /** 全データ初期化：Worker停止・通知取消・DB/設定消去（仕様 11） */
@@ -53,6 +56,8 @@ class AppContainer(context: Context) {
         repository.resetAll()
         // 初期化後は標準アイコンに戻す（アプリが裏に回ったときに切り替え）
         settingsRepository.setPendingIcon(AppIconVariant.DEFAULT.name)
-        WidgetUpdater.updateAll(appContext, repository.loadSnapshot())
+        val snapshot = repository.loadSnapshot()
+        WidgetUpdater.updateAll(appContext, snapshot)
+        com.harugon.manalog.widget.TomoshibiWidgetUpdater.updateAll(appContext, snapshot)
     }
 }

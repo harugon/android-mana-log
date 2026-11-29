@@ -36,6 +36,7 @@ class ManaLogApp : Application() {
             }
             // ウィジェット選択画面の生成プレビュー（Android 15+ のAPI）
             WidgetUpdater.publishPreview(this@ManaLogApp)
+            com.harugon.manalog.widget.TomoshibiWidgetUpdater.publishPreview(this@ManaLogApp)
         }
     }
 

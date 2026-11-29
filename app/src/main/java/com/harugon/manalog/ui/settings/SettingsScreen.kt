@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -194,6 +195,14 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
             }
 
             HorizontalDivider()
+            SectionHeader("ともしびと学習の森")
+            val gp = s.snapshot.settings.growth
+            GrowthSwitch("ホームに育成カードを表示", "オフにしても学習記録と成長は続きます", gp.homeVisible) { vm.setGrowthHomeVisible(it) }
+            GrowthSwitch("成長アニメーション", "ともしびや森の動き、レベルアップの演出", gp.animation) { vm.setGrowthAnimation(it) }
+            GrowthSwitch("森の時間帯演出", "朝・昼・夕方・夜で森の景色が変わります", gp.timeOfDay) { vm.setForestTimeOfDay(it) }
+            GrowthSwitch("季節演出", "春の桜・夏のひまわり・秋の紅葉・冬の雪", gp.season) { vm.setForestSeason(it) }
+
+            HorizontalDivider()
             SectionHeader("計測状態")
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 StatusLine("使用状況へのアクセス", if (system.usageGranted) "許可済み" else "未許可")
@@ -258,7 +267,8 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
     if (confirmHistory) {
         ConfirmDialog(
             title = "学習履歴を削除しますか？",
-            text = "自動計測・手動記録・通知の履歴をすべて削除し、今から記録をやり直します。登録アプリと目標は残ります。この操作は取り消せません。",
+            text = "自動計測・手動記録・通知の履歴をすべて削除し、今から記録をやり直します。登録アプリと目標は残ります。" +
+                "ともしびのレベルと学習の森、集めたアイテムも初期状態に戻ります。この操作は取り消せません。",
             confirmLabel = "削除する",
             destructive = true,
             onDismiss = { confirmHistory = false },
@@ -280,6 +290,23 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
                 vm.resetAll { }
             },
         )
+    }
+}
+
+@Composable
+private fun GrowthSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = null)
     }
 }
 

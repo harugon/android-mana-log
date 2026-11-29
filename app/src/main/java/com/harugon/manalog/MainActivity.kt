@@ -39,5 +39,7 @@ class MainActivity : ComponentActivity() {
         const val ROUTE_STUDY = "study"
         /** 勉強タイマー（通知のタップ先） */
         const val ROUTE_TIMER = "timer"
+        /** 学習の森（ともしび育成ウィジェットから） */
+        const val ROUTE_FOREST = "forest"
     }
 }

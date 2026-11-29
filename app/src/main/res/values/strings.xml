@@ -6,4 +6,8 @@
     <string name="widget_sample_streak">12日連続</string>
     <string name="widget_sample_today">6 / 10分</string>
     <string name="widget_sample_status">あと4分で目標達成</string>
+    <string name="widget_tomoshibi_label">ともしびと学習の森</string>
+    <string name="widget_tomoshibi_description">育てたともしびと学習の森を眺めて、すぐに学習を始められます</string>
+    <string name="widget_tomoshibi_sample_level">Lv.5 森の案内人</string>
+    <string name="widget_tomoshibi_sample_today">今日 6分</string>
 </resources>

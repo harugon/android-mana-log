@@ -46,26 +46,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -77,21 +70,7 @@ import com.harugon.manalog.domain.logic.MascotMood
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.sin
 import kotlin.random.Random
-
-/** アプリアイコンと同じ炎の形（630px原画の座標） */
-private const val FLAME = "M296,309C299,327 307,342 319,342C330,342 345,320 354,291" +
-    "C375,311 401,340 401,370C401,415 360,442 315,454C280,434 239,400 239,365C239,330 265,309 296,309Z"
-private const val CORE = "M321,354C330,363 344,382 344,400C344,420 330,430 315,434C300,425 292,412 292,395C292,375 310,362 321,354Z"
-private const val CX = 320f
-private const val CY = 372f
-private const val SPAN = 200f // 炎（約163px）に表情の余白を足した描画範囲
-
-private val FlameOrange = Color(0xFFF6A23D)
-private val FlameCore = Color(0xFFFFE7A4)
-private val FaceDark = Color(0xFF4A2C12)
-private val Cheek = Color(0xFFFF7A6B)
 
 /** システム設定で「アニメーションを削除」にしている場合は動かさない */
 @Composable
@@ -104,7 +83,11 @@ fun rememberReducedMotion(): Boolean {
 
 /**
  * 応援キャラクター「ともしび」。アプリアイコンの炎をもとにしたオリジナルキャラクター。
+ * 弾む・ゆらめく・まばたきするほか、成長段階（[level]）に応じた装飾（光の粒・光の輪・星・冠など）がゆっくり動く。
  * @param celebrateKey 値が変わるたびにお祝いのジャンプを再生する
+ * @param animate false のときは静止画として描く（設定・アニメーション削減時）
+ * @param tilt 歩くときの傾き（度）。描画時に読むので、毎フレーム変わっても再コンポーズしない
+ * @param look 視線の向き（-1..1）
  */
 @Composable
 fun Tomoshibi(
@@ -112,12 +95,16 @@ fun Tomoshibi(
     celebrateKey: Int,
     modifier: Modifier = Modifier,
     size: Dp = 96.dp,
+    level: Int = 4,
+    animate: Boolean = true,
     /** プレビュー・テスト用：ジャンプの高さを固定して描画する */
     previewJump: Float? = null,
+    /** プレビュー・テスト用：装飾の周期を固定して描画する */
+    previewOrbit: Float? = null,
+    tilt: () -> Float = { 0f },
+    look: () -> Float = { 0f },
 ) {
-    val reduced = rememberReducedMotion()
-    val flame = remember { PathParser().parsePathString(FLAME).toPath() }
-    val core = remember { PathParser().parsePathString(CORE).toPath() }
+    val still = rememberReducedMotion() || !animate
     val measurer = rememberTextMeasurer()
     val zColor = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -137,13 +124,16 @@ fun Tomoshibi(
         animationSpec = infiniteRepeatable(tween(430, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "flicker",
     )
-    val t = if (reduced) 0.25f else phase
-    val f = if (reduced) 0.5f else flicker
+    val orbit by infinite.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "orbit",
+    )
 
     // まばたき
     var blink by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(reduced, mood) {
-        if (reduced || mood == MascotMood.SLEEPY) return@LaunchedEffect
+    LaunchedEffect(still, mood) {
+        if (still || mood == MascotMood.SLEEPY) return@LaunchedEffect
         while (isActive) {
             delay(Random.nextLong(2200, 4800))
             blink = 0.1f
@@ -156,7 +146,7 @@ fun Tomoshibi(
     val jump = remember { Animatable(0f) }
     val spin = remember { Animatable(0f) }
     LaunchedEffect(celebrateKey) {
-        if (celebrateKey == 0 || reduced) return@LaunchedEffect
+        if (celebrateKey == 0 || still) return@LaunchedEffect
         launch {
             jump.animateTo(-0.32f, tween(220, easing = FastOutSlowInEasing))
             jump.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
@@ -168,95 +158,26 @@ fun Tomoshibi(
     }
 
     Canvas(modifier.size(size)) {
-        val unit = this.size.minDimension / SPAN
-        val amp = when (mood) {
-            MascotMood.CHEER, MascotMood.CELEBRATE -> 0.07f
-            MascotMood.SLEEPY -> 0.015f
-            MascotMood.IDLE -> 0.035f
-        }
-        val bounce = -kotlin.math.abs(sin(t * Math.PI.toFloat())) * amp * this.size.height
-        val squash = 1f + (if (mood == MascotMood.SLEEPY) sin(t * 2 * Math.PI.toFloat()) * 0.03f else (f - 0.5f) * 0.06f)
-        val offsetY = bounce + (previewJump ?: jump.value) * this.size.height
-
-        translate(top = offsetY) {
-            rotate(spin.value, pivot = Offset(this.size.width / 2, this.size.height * 0.62f)) {
-                scale(scaleX = 2f - squash, scaleY = squash, pivot = Offset(this.size.width / 2, this.size.height * 0.92f)) {
-                    drawFace(flame, core, unit, mood, blink)
-                }
-            }
-        }
-        if (mood == MascotMood.SLEEPY) {
-            val zs = listOf(0f, 0.33f, 0.66f)
-            zs.forEachIndexed { i, start ->
+        val pose = TomoshibiPose(
+            mood = mood,
+            level = level,
+            bounce = if (still) 0.25f else phase,
+            flicker = if (still) 0.5f else flicker,
+            blink = blink,
+            jump = previewJump ?: jump.value,
+            spin = spin.value,
+            orbit = previewOrbit ?: if (still) 0.1f else orbit,
+            tilt = tilt(),
+            look = look(),
+        )
+        drawTomoshibi(pose) { t ->
+            listOf(0f, 0.33f, 0.66f).forEachIndexed { i, start ->
                 val p = ((t + start) % 1f)
                 val style = TextStyle(fontSize = (10 + i * 3).sp, fontWeight = FontWeight.Bold, color = zColor.copy(alpha = 1f - p))
                 drawText(measurer, "z", topLeft = Offset(this.size.width * (0.72f + p * 0.15f), this.size.height * (0.32f - p * 0.3f)), style = style)
             }
         }
-        if (mood == MascotMood.CHEER || mood == MascotMood.CELEBRATE) {
-            // きらめき
-            val sparkle = (sin(t * 2 * Math.PI.toFloat()) + 1) / 2
-            drawSparkle(Offset(this.size.width * 0.13f, this.size.height * 0.3f), 5.dp.toPx() * (0.5f + sparkle), FlameOrange.copy(alpha = 0.4f + 0.6f * sparkle))
-            drawSparkle(Offset(this.size.width * 0.88f, this.size.height * 0.48f), 4.dp.toPx() * (1.5f - sparkle), FlameOrange.copy(alpha = 1f - 0.6f * sparkle))
-        }
     }
-}
-
-private fun DrawScope.drawFace(flame: Path, core: Path, unit: Float, mood: MascotMood, blink: Float) {
-    // 原画座標 → キャンバス座標
-    fun x(v: Float) = (v - CX) * unit + size.width / 2
-    fun y(v: Float) = (v - CY) * unit + size.height * 0.56f
-    translate(left = size.width / 2 - CX * unit, top = size.height * 0.56f - CY * unit) {
-        scale(unit, unit, pivot = Offset.Zero) {
-            drawPath(flame, FlameOrange)
-            drawPath(core, FlameCore)
-        }
-    }
-    val eyeY = y(392f)
-    val eyeDx = 27f * unit
-    val eyeW = 12f * unit
-    val eyeH = 15f * unit
-    val stroke = Stroke(width = 4.5f * unit, cap = StrokeCap.Round)
-    listOf(x(CX) - eyeDx, x(CX) + eyeDx).forEach { ex ->
-        when {
-            mood == MascotMood.SLEEPY -> drawArc(FaceDark, 20f, 140f, false, Offset(ex - eyeW / 2, eyeY - eyeH / 2), Size(eyeW, eyeH * 0.8f), style = stroke)
-            mood == MascotMood.CELEBRATE -> drawArc(FaceDark, 200f, 140f, false, Offset(ex - eyeW / 2, eyeY - eyeH / 3), Size(eyeW, eyeH * 0.8f), style = stroke)
-            else -> {
-                val h = eyeH * blink
-                drawRoundRect(FaceDark, Offset(ex - eyeW / 2, eyeY - h / 2), Size(eyeW, h), CornerRadius(eyeW / 2))
-                if (blink > 0.5f) drawCircle(Color.White, radius = 2.6f * unit, center = Offset(ex + 2f * unit, eyeY - 3.5f * unit))
-            }
-        }
-    }
-    // ほっぺ
-    drawOval(Cheek.copy(alpha = 0.45f), Offset(x(CX) - 52f * unit, y(408f)), Size(16f * unit, 9f * unit))
-    drawOval(Cheek.copy(alpha = 0.45f), Offset(x(CX) + 36f * unit, y(408f)), Size(16f * unit, 9f * unit))
-    // 口
-    val mouthTop = y(405f)
-    when (mood) {
-        MascotMood.CHEER, MascotMood.CELEBRATE -> {
-            val p = Path().apply {
-                moveTo(x(CX) - 11f * unit, mouthTop)
-                quadraticTo(x(CX), mouthTop + 22f * unit, x(CX) + 11f * unit, mouthTop)
-                close()
-            }
-            drawPath(p, FaceDark)
-        }
-        MascotMood.SLEEPY -> drawCircle(FaceDark, radius = 3.5f * unit, center = Offset(x(CX), mouthTop + 6f * unit))
-        MascotMood.IDLE -> drawArc(FaceDark, 20f, 140f, false, Offset(x(CX) - 9f * unit, mouthTop - 4f * unit), Size(18f * unit, 13f * unit), style = Stroke(4f * unit, cap = StrokeCap.Round))
-    }
-}
-
-private fun DrawScope.drawSparkle(center: Offset, r: Float, color: Color) {
-    val p = Path().apply {
-        moveTo(center.x, center.y - r)
-        quadraticTo(center.x, center.y, center.x + r, center.y)
-        quadraticTo(center.x, center.y, center.x, center.y + r)
-        quadraticTo(center.x, center.y, center.x - r, center.y)
-        quadraticTo(center.x, center.y, center.x, center.y - r)
-        close()
-    }
-    drawPath(p, color)
 }
 
 /** 紙吹雪（お祝い）。trigger が変わるたびに再生 */
@@ -330,6 +251,8 @@ fun MascotCard(
     celebrateKey: Int,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
+    level: Int = 4,
+    animate: Boolean = true,
 ) {
     Row(
         modifier
@@ -347,14 +270,14 @@ fun MascotCard(
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tomoshibi(mood = mood, celebrateKey = celebrateKey, size = 92.dp)
+        Tomoshibi(mood = mood, celebrateKey = celebrateKey, size = 92.dp, level = level, animate = animate)
         Spacer(Modifier.width(4.dp))
         SpeechBubble(message, aiGenerated, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier) {
+fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier) {
     val bubble = MaterialTheme.colorScheme.surfaceContainerHigh
     Box(modifier) {
         Canvas(Modifier.size(14.dp, 18.dp).align(Alignment.CenterStart)) {

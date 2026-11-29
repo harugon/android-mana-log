@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.harugon.manalog.domain.logic.MinuteWindow
 import com.harugon.manalog.domain.logic.NotificationConfig
@@ -46,6 +47,8 @@ data class AppSettings(
     val achievementMode: com.harugon.manalog.domain.model.AchievementMode = com.harugon.manalog.domain.model.AchievementMode.TOTAL,
     /** 勉強タイマーの設定 */
     val timer: TimerPrefs = TimerPrefs(),
+    /** ともしび育成・学習の森（F20）の表示状態 */
+    val growth: GrowthPrefs = GrowthPrefs(),
 ) {
     val zone: ZoneId get() = runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault())
 }
@@ -57,6 +60,29 @@ data class TimerPrefs(
     val lastGroupId: Long? = null,
     /** タイマーを動かしている間は画面を消さない */
     val keepScreenOn: Boolean = true,
+)
+
+/**
+ * 育成機能の設定と表示状態（仕様 12.3 / 14）。
+ * 経験値・レベル・解放状態は学習履歴から算出するため保存しない。
+ */
+data class GrowthPrefs(
+    /** 成長演出を確認した報酬ID */
+    val seenRewardIds: Set<String> = emptySet(),
+    /** 達成通知で告知した報酬ID（同じ報酬を二度通知しない） */
+    val notifiedRewardIds: Set<String> = emptySet(),
+    /** 既存の学習履歴からの初回案内を済ませた（既存ユーザーの移行） */
+    val introduced: Boolean = false,
+    /** ホームに育成カードを表示する */
+    val homeVisible: Boolean = true,
+    /** ホームの育成カードを折りたたむ */
+    val homeCollapsed: Boolean = false,
+    /** 成長アニメーション */
+    val animation: Boolean = true,
+    /** 森の時間帯演出 */
+    val timeOfDay: Boolean = true,
+    /** 季節演出（P2） */
+    val season: Boolean = true,
 )
 
 /** AIで作った当日の応援メッセージ */
@@ -106,6 +132,14 @@ class SettingsRepository(private val context: Context) {
         val TIMER_MODE = stringPreferencesKey("timer_last_mode")
         val TIMER_GROUP = longPreferencesKey("timer_last_group")
         val TIMER_KEEP_SCREEN = booleanPreferencesKey("timer_keep_screen_on")
+        val G_SEEN = stringSetPreferencesKey("growth_seen_rewards")
+        val G_NOTIFIED = stringSetPreferencesKey("growth_notified_rewards")
+        val G_INTRODUCED = booleanPreferencesKey("growth_introduced")
+        val G_HOME = booleanPreferencesKey("growth_home_visible")
+        val G_COLLAPSED = booleanPreferencesKey("growth_home_collapsed")
+        val G_ANIMATION = booleanPreferencesKey("growth_animation")
+        val G_TIME = booleanPreferencesKey("forest_time_of_day")
+        val G_SEASON = booleanPreferencesKey("forest_season")
 
         val N_ENABLED = booleanPreferencesKey("notif_enabled")
         val N_ACHIEVEMENT = booleanPreferencesKey("notif_achievement")
@@ -176,6 +210,16 @@ class SettingsRepository(private val context: Context) {
                 lastMode = this[Keys.TIMER_MODE]?.let { runCatching { TimerMode.valueOf(it) }.getOrNull() } ?: TimerMode.POMODORO,
                 lastGroupId = this[Keys.TIMER_GROUP],
                 keepScreenOn = this[Keys.TIMER_KEEP_SCREEN] ?: true,
+            ),
+            growth = GrowthPrefs(
+                seenRewardIds = this[Keys.G_SEEN].orEmpty(),
+                notifiedRewardIds = this[Keys.G_NOTIFIED].orEmpty(),
+                introduced = this[Keys.G_INTRODUCED] ?: false,
+                homeVisible = this[Keys.G_HOME] ?: true,
+                homeCollapsed = this[Keys.G_COLLAPSED] ?: false,
+                animation = this[Keys.G_ANIMATION] ?: true,
+                timeOfDay = this[Keys.G_TIME] ?: true,
+                season = this[Keys.G_SEASON] ?: true,
             ),
             liveSession = this[Keys.LIVE_STARTED]?.let { started ->
                 LiveSessionState(
@@ -278,6 +322,38 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setTimerKeepScreenOn(v: Boolean) = context.dataStore.edit { it[Keys.TIMER_KEEP_SCREEN] = v }
+
+    // ---- ともしび育成・学習の森 ----
+
+    /** 報酬を確認済みにする（初回案内もあわせて完了にする） */
+    suspend fun markRewardsSeen(ids: Set<String>) = context.dataStore.edit {
+        it[Keys.G_SEEN] = it[Keys.G_SEEN].orEmpty() + ids
+        it[Keys.G_NOTIFIED] = it[Keys.G_NOTIFIED].orEmpty() + ids
+        it[Keys.G_INTRODUCED] = true
+    }
+
+    suspend fun markRewardsNotified(ids: Set<String>) = context.dataStore.edit {
+        it[Keys.G_NOTIFIED] = it[Keys.G_NOTIFIED].orEmpty() + ids
+    }
+
+    /**
+     * 初回案内なしで導入済みにする（到達済みの報酬がない場合）。
+     * 既存ユーザーで報酬がある場合は、確認済みにするまで初回案内を出す。
+     */
+    suspend fun setGrowthIntroduced() = context.dataStore.edit { it[Keys.G_INTRODUCED] = true }
+
+    /** 履歴削除：育成の表示状態を初期化する（表示設定は残す） */
+    suspend fun resetGrowthProgress() = context.dataStore.edit {
+        it.remove(Keys.G_SEEN)
+        it.remove(Keys.G_NOTIFIED)
+        it[Keys.G_INTRODUCED] = true
+    }
+
+    suspend fun setGrowthHomeVisible(v: Boolean) = context.dataStore.edit { it[Keys.G_HOME] = v }
+    suspend fun setGrowthHomeCollapsed(v: Boolean) = context.dataStore.edit { it[Keys.G_COLLAPSED] = v }
+    suspend fun setGrowthAnimation(v: Boolean) = context.dataStore.edit { it[Keys.G_ANIMATION] = v }
+    suspend fun setForestTimeOfDay(v: Boolean) = context.dataStore.edit { it[Keys.G_TIME] = v }
+    suspend fun setForestSeason(v: Boolean) = context.dataStore.edit { it[Keys.G_SEASON] = v }
 
     suspend fun clearAll() = context.dataStore.edit { it.clear() }
 }

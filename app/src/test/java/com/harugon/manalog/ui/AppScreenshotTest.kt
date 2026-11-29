@@ -61,6 +61,8 @@ class AppScreenshotTest {
     @Test
     fun onboardingAndMainScreens() {
         val app = RuntimeEnvironment.getApplication() as ManaLogApp
+        // DataStore は同じプロセス内で共有されるため、先に動いたテストの設定を消してから始める
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) { app.container.repository.resetAll() }
         scenario = ActivityScenario.launch(MainActivity::class.java)
 
         renderIcons(app)
@@ -189,14 +191,14 @@ class AppScreenshotTest {
         // 勉強タイマー（教科ごと）
         compose.onNodeWithText("タイマー").performClick()
         compose.waitUntilText("今日の教科別")
-        capture("20_timer")
+        capture("40_timer")
         val englishId = runBlocking { app.container.repository.loadGroups().first { it.name == "英語" }.id }
         runBlocking {
             // 12分前に「英語」でポモドーロを始めた状態
             app.container.studyTimer.start(com.harugon.manalog.domain.logic.TimerMode.POMODORO, englishId, System.currentTimeMillis() - 12 * 60_000L)
         }
         compose.waitUntilDesc("集中 1回目")
-        capture("21_timer_running")
+        capture("41_timer_running")
         val timerNotification = org.robolectric.Shadows.shadowOf(nm).getNotification(com.harugon.manalog.notification.StudyTimerNotifier.ID_RUNNING)
         assertTrue("タイマーの Live Update が投稿されること", timerNotification != null)
         assertEquals("android.app.Notification\$MetricStyle", timerNotification.extras.getString(android.app.Notification.EXTRA_TEMPLATE))
@@ -204,18 +206,18 @@ class AppScreenshotTest {
         assertEquals("集中中：英語", timerNotification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
         val alarms = org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
         assertTrue("集中の終わりにアラームを予約すること", alarms.scheduledAlarms.isNotEmpty())
-        renderNotification(app, timerNotification, "22_timer_live_update")
+        renderNotification(app, timerNotification, "42_timer_live_update")
         // ホームにも動いているタイマーを表示
         compose.onNodeWithText("ホーム").performClick()
         compose.waitUntilDesc("勉強タイマー、英語、集中中")
         compose.onNode(hasContentDescription("勉強タイマー、英語、集中中", substring = true)).performScrollTo()
-        capture("23_home_timer")
+        capture("43_home_timer")
         compose.onNodeWithText("タイマー").performClick()
         compose.waitUntilDesc("集中 1回目")
         // 終了 → 教科と内容を確認して記録
         compose.onNodeWithText("終了").performClick()
         compose.waitUntilText("おつかれさまでした")
-        captureWithDialog("24_timer_finish")
+        captureWithDialog("44_timer_finish")
         compose.onNodeWithText("記録する").performClick()
         compose.waitUntilText("今日の教科別")
         compose.waitUntil(15_000) { runBlocking { app.container.settingsRepository.currentTimer() == null } }
@@ -228,7 +230,7 @@ class AppScreenshotTest {
             assertTrue("集中した約12分が記録されること", (recorded[0].end - recorded[0].start) in 11 * 60_000L..15 * 60_000L)
         }
         assertTrue(org.robolectric.Shadows.shadowOf(nm).getNotification(com.harugon.manalog.notification.StudyTimerNotifier.ID_RUNNING) == null)
-        capture("25_timer_after")
+        capture("45_timer_after")
 
         // キャラクターの表情一覧
         scenario.onActivity { activity ->
