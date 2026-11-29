@@ -30,7 +30,12 @@ class CheerService(
     val aiState: StateFlow<AiState> = _aiState.asStateFlow()
     private val mutex = Mutex()
 
-    fun context(settings: AppSettings, calc: StatsCalculator, now: Long): CheerContext {
+    fun context(
+        settings: AppSettings,
+        calc: StatsCalculator,
+        now: Long,
+        growth: com.harugon.manalog.domain.model.GrowthState? = null,
+    ): CheerContext {
         val z = Instant.ofEpochMilli(now).atZone(settings.zone)
         val today = calc.day(calc.today)
         val streak = calc.streak()
@@ -43,6 +48,8 @@ class CheerService(
             achieved = today.achieved,
             consecutiveMissedDays = streak.consecutiveMissedDays,
             yesterdayAchieved = calc.day(calc.today.minusDays(1)).achieved,
+            isRestDay = today.isRestDay,
+            nearLevelUp = growth != null && com.harugon.manalog.domain.logic.GrowthCalculator.isNearLevelUp(growth),
         )
     }
 

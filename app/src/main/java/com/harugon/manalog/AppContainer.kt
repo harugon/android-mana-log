@@ -37,7 +37,7 @@ class AppContainer(context: Context) {
     val liveSession by lazy {
         LiveSessionManager(settingsRepository, repository, liveNotifier, notificationHelper, installedApps, workScheduler)
     }
-    val syncUseCase by lazy { SyncUseCase(appContext, database, repository, collector, notificationHelper, installedApps, liveSession, cheerService) }
+    val syncUseCase by lazy { SyncUseCase(appContext, database, repository, collector, notificationHelper, installedApps, liveSession, cheerService, settingsRepository) }
 
     /** 全データ初期化：Worker停止・通知取消・DB/設定消去（仕様 11） */
     suspend fun resetAll() {
@@ -46,6 +46,8 @@ class AppContainer(context: Context) {
         repository.resetAll()
         // 初期化後は標準アイコンに戻す（アプリが裏に回ったときに切り替え）
         settingsRepository.setPendingIcon(AppIconVariant.DEFAULT.name)
-        WidgetUpdater.updateAll(appContext, repository.loadSnapshot())
+        val snapshot = repository.loadSnapshot()
+        WidgetUpdater.updateAll(appContext, snapshot)
+        com.harugon.manalog.widget.TomoshibiWidgetUpdater.updateAll(appContext, snapshot)
     }
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 学習の森の画像を共有するときだけ使う（アプリのキャッシュ内） -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

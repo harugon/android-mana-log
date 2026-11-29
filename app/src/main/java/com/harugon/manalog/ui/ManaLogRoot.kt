@@ -51,6 +51,8 @@ import com.harugon.manalog.ui.analytics.AnalyticsScreen
 import com.harugon.manalog.ui.apps.AppSelectScreen
 import com.harugon.manalog.ui.calendar.CalendarScreen
 import com.harugon.manalog.ui.calendar.DayDetailScreen
+import com.harugon.manalog.ui.forest.CollectionScreen
+import com.harugon.manalog.ui.forest.ForestScreen
 import com.harugon.manalog.ui.groups.GroupEditScreen
 import com.harugon.manalog.ui.groups.GroupsScreen
 import com.harugon.manalog.ui.home.HomeScreen
@@ -70,6 +72,8 @@ object Routes {
     const val DAY = "day/{date}"
     const val GROUPS = "groups"
     const val GROUP_EDIT = "group/{id}"
+    const val FOREST = MainActivity.ROUTE_FOREST
+    const val COLLECTION = "forest/collection"
     fun groupEdit(id: Long?) = "group/${id ?: 0}"
     fun day(date: LocalDate) = "day/$date"
 }
@@ -126,6 +130,7 @@ private fun MainScaffold(
         val r = requested ?: return@LaunchedEffect
         when (r) {
             Routes.APPS -> nav.navigate(Routes.APPS) { launchSingleTop = true }
+            Routes.FOREST -> nav.navigate(Routes.FOREST) { launchSingleTop = true }
             MainActivity.ROUTE_STUDY -> {
                 // ウィジェットの「学習する」：学習セッションを開始して対象アプリを開く
                 val intent = vm.startStudy()
@@ -166,8 +171,13 @@ private fun MainScaffold(
                         onOpenApps = { nav.navigate(Routes.APPS) },
                         onOpenDay = { nav.navigate(Routes.day(it)) },
                         onOpenGroups = { nav.navigate(Routes.GROUPS) },
+                        onOpenForest = { nav.navigate(Routes.FOREST) { launchSingleTop = true } },
                     )
                 }
+                composable(Routes.FOREST) {
+                    ForestScreen(vm, onBack = { nav.popBackStack() }, onOpenCollection = { nav.navigate(Routes.COLLECTION) })
+                }
+                composable(Routes.COLLECTION) { CollectionScreen(vm, onBack = { nav.popBackStack() }) }
                 composable(Routes.CALENDAR) { CalendarScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
                 composable(Routes.ANALYTICS) { AnalyticsScreen(vm) }
                 composable(Routes.SETTINGS) {

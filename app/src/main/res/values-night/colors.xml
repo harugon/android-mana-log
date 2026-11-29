@@ -4,5 +4,6 @@
     <color name="widget_surface">#FF1B211D</color>
     <color name="widget_on_surface">#FFDEE4DF</color>
     <color name="widget_muted">#FFBFC9C1</color>
+    <color name="widget_label">#E61B211D</color>
     <color name="widget_track">#FF404943</color>
 </resources>
