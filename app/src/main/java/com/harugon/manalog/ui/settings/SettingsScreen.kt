@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,13 +56,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.BuildConfigInfo
 import com.harugon.manalog.data.repository.ManaLogRepository
+import com.harugon.manalog.domain.logic.GoalAdvice
 import com.harugon.manalog.domain.model.CoverageStatus
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.ClickableRow
 import com.harugon.manalog.ui.common.ConfirmDialog
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionHeader
-import com.harugon.manalog.ui.home.tryStart
+import com.harugon.manalog.ui.common.tryStart
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -368,6 +371,19 @@ fun GoalPicker(value: Int, onChange: (Int) -> Unit, note: String? = null) {
         Row(Modifier.fillMaxWidth()) {
             Text("${min}分", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
             Text("${max}分", style = MaterialTheme.typography.labelSmall)
+        }
+        // よく使う時間はタップで選べる
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            GoalAdvice.PRESETS.filter { it in min..max }.forEach { m ->
+                FilterChip(
+                    selected = value == m,
+                    onClick = { onChange(m) },
+                    label = { Text("${m}分") },
+                )
+            }
         }
         if (note != null) {
             Spacer(Modifier.height(8.dp))

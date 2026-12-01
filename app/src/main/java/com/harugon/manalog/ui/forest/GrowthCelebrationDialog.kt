@@ -55,7 +55,7 @@ import com.harugon.manalog.domain.model.GrowthCelebration
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.mascot.Tomoshibi
 import com.harugon.manalog.ui.mascot.drawSparkle
-import com.harugon.manalog.ui.mascot.rememberReducedMotion
+import com.harugon.manalog.ui.common.rememberReducedMotion
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.cos

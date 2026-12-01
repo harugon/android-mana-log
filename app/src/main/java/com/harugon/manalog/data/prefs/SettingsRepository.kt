@@ -49,6 +49,8 @@ data class AppSettings(
     val timer: TimerPrefs = TimerPrefs(),
     /** ともしび育成・学習の森（F20）の表示状態 */
     val growth: GrowthPrefs = GrowthPrefs(),
+    /** 使い始めの「はじめの一歩」 */
+    val guide: GuidePrefs = GuidePrefs(),
 ) {
     val zone: ZoneId get() = runCatching { ZoneId.of(zoneId) }.getOrDefault(ZoneId.systemDefault())
 }
@@ -83,6 +85,14 @@ data class GrowthPrefs(
     val timeOfDay: Boolean = true,
     /** 季節演出（P2） */
     val season: Boolean = true,
+)
+
+/** 使い始めの「はじめの一歩」（達成状況は記録から判定し、ここには保存しない） */
+data class GuidePrefs(
+    /** ホームのチェックリストを閉じた */
+    val dismissed: Boolean = false,
+    /** 学習の森を開いたことがある */
+    val forestVisited: Boolean = false,
 )
 
 /** AIで作った当日の応援メッセージ */
@@ -140,6 +150,8 @@ class SettingsRepository(private val context: Context) {
         val G_ANIMATION = booleanPreferencesKey("growth_animation")
         val G_TIME = booleanPreferencesKey("forest_time_of_day")
         val G_SEASON = booleanPreferencesKey("forest_season")
+        val GUIDE_DISMISSED = booleanPreferencesKey("guide_dismissed")
+        val GUIDE_FOREST = booleanPreferencesKey("guide_forest_visited")
 
         val N_ENABLED = booleanPreferencesKey("notif_enabled")
         val N_ACHIEVEMENT = booleanPreferencesKey("notif_achievement")
@@ -220,6 +232,10 @@ class SettingsRepository(private val context: Context) {
                 animation = this[Keys.G_ANIMATION] ?: true,
                 timeOfDay = this[Keys.G_TIME] ?: true,
                 season = this[Keys.G_SEASON] ?: true,
+            ),
+            guide = GuidePrefs(
+                dismissed = this[Keys.GUIDE_DISMISSED] ?: false,
+                forestVisited = this[Keys.GUIDE_FOREST] ?: false,
             ),
             liveSession = this[Keys.LIVE_STARTED]?.let { started ->
                 LiveSessionState(
@@ -354,6 +370,16 @@ class SettingsRepository(private val context: Context) {
     suspend fun setGrowthAnimation(v: Boolean) = context.dataStore.edit { it[Keys.G_ANIMATION] = v }
     suspend fun setForestTimeOfDay(v: Boolean) = context.dataStore.edit { it[Keys.G_TIME] = v }
     suspend fun setForestSeason(v: Boolean) = context.dataStore.edit { it[Keys.G_SEASON] = v }
+
+    // ---- はじめの一歩 ----
+
+    suspend fun setGuideDismissed() = context.dataStore.edit { it[Keys.GUIDE_DISMISSED] = true }
+
+    /** 学習の森を開いた（すでに記録済みなら書き込まない） */
+    suspend fun markForestVisited() {
+        if (current().guide.forestVisited) return
+        context.dataStore.edit { it[Keys.GUIDE_FOREST] = true }
+    }
 
     suspend fun clearAll() = context.dataStore.edit { it.clear() }
 }

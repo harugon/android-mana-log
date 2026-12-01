@@ -1,6 +1,6 @@
 package com.harugon.manalog.ui.mascot
 
-import android.provider.Settings
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +52,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,24 +67,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.harugon.manalog.domain.logic.MascotMood
+import com.harugon.manalog.domain.logic.MascotReactions
+import com.harugon.manalog.ui.common.rememberHaptics
+import com.harugon.manalog.ui.common.rememberReducedMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-/** システム設定で「アニメーションを削除」にしている場合は動かさない */
-@Composable
-fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
-}
-
 /**
  * 応援キャラクター「ともしび」。アプリアイコンの炎をもとにしたオリジナルキャラクター。
  * 弾む・ゆらめく・まばたきするほか、成長段階（[level]）に応じた装飾（光の粒・光の輪・星・冠など）がゆっくり動く。
  * @param celebrateKey 値が変わるたびにお祝いのジャンプを再生する
+ * @param pokeKey 値が変わるたびに小さく跳ねる（タップしたときの反応）
  * @param animate false のときは静止画として描く（設定・アニメーション削減時）
  * @param tilt 歩くときの傾き（度）。描画時に読むので、毎フレーム変わっても再コンポーズしない
  * @param look 視線の向き（-1..1）
@@ -103,6 +98,7 @@ fun Tomoshibi(
     previewOrbit: Float? = null,
     tilt: () -> Float = { 0f },
     look: () -> Float = { 0f },
+    pokeKey: Int = 0,
 ) {
     val still = rememberReducedMotion() || !animate
     val measurer = rememberTextMeasurer()
@@ -155,6 +151,13 @@ fun Tomoshibi(
             spin.animateTo(360f, tween(650, easing = FastOutSlowInEasing))
             spin.snapTo(0f)
         }
+    }
+
+    // タップされたときの小さなジャンプ
+    LaunchedEffect(pokeKey) {
+        if (pokeKey == 0 || still) return@LaunchedEffect
+        jump.animateTo(-0.12f, tween(110, easing = FastOutSlowInEasing))
+        jump.animateTo(0f, spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMedium))
     }
 
     Canvas(modifier.size(size)) {
@@ -242,7 +245,14 @@ private data class Particle(
     val color: Color, val w: Float, val h: Float,
 )
 
-/** ホームに表示する「ともしび」と吹き出し */
+/** 続けてタップしたときのひとことを表示しておく時間 */
+private const val REACTION_MILLIS = 3_500L
+
+/**
+ * 「ともしび」と吹き出し（ホーム・初期設定・勉強タイマー）。
+ * タップすると小さく跳ねて [onTap] を呼ぶ（別のひとことを聞く）。続けてタップすると、くすぐったがって
+ * 専用のひとことを返し、[MascotReactions.SPIN_AT] 回でくるっと回る。
+ */
 @Composable
 fun MascotCard(
     message: String,
@@ -253,26 +263,63 @@ fun MascotCard(
     modifier: Modifier = Modifier,
     level: Int = 4,
     animate: Boolean = true,
+    size: Dp = 92.dp,
+    tapLabel: String = "別のひとことを聞く",
 ) {
+    val haptics = rememberHaptics()
+    var pokeKey by remember { mutableIntStateOf(0) }
+    var spinKey by remember { mutableIntStateOf(0) }
+    var combo by remember { mutableIntStateOf(0) }
+    var lastTapAt by remember { mutableStateOf<Long?>(null) }
+    var reaction by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(reaction) {
+        if (reaction != null) {
+            delay(REACTION_MILLIS)
+            reaction = null
+        }
+    }
+    val handleTap: () -> Unit = {
+        val now = SystemClock.uptimeMillis()
+        combo = MascotReactions.nextCombo(combo, lastTapAt, now)
+        lastTapAt = now
+        pokeKey++
+        if (MascotReactions.shouldSpin(combo, mood)) {
+            spinKey++
+            haptics.celebrate()
+        } else {
+            haptics.tap()
+        }
+        val line = MascotReactions.line(combo, mood)
+        reaction = line
+        if (line == null) onTap()
+    }
+    val shown = reaction ?: message
     Row(
         modifier
             .fillMaxWidth()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onTap,
+                onClick = handleTap,
             )
             .clearAndSetSemantics {
-                contentDescription = "ともしび：$message"
+                contentDescription = "ともしび：$shown"
                 role = Role.Button
                 liveRegion = LiveRegionMode.Polite
-                onClick(label = "別のひとことを聞く") { onTap(); true }
+                onClick(label = tapLabel) { handleTap(); true }
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Tomoshibi(mood = mood, celebrateKey = celebrateKey, size = 92.dp, level = level, animate = animate)
+        Tomoshibi(
+            mood = mood,
+            celebrateKey = celebrateKey + spinKey,
+            size = size,
+            level = level,
+            animate = animate,
+            pokeKey = pokeKey,
+        )
         Spacer(Modifier.width(4.dp))
-        SpeechBubble(message, aiGenerated, Modifier.weight(1f))
+        SpeechBubble(shown, aiGenerated && reaction == null, Modifier.weight(1f))
     }
 }
 

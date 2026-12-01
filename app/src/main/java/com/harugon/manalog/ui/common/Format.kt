@@ -38,6 +38,19 @@ object Format {
 
     fun minuteOfDay(minute: Int): String = "%02d:%02d".format(minute / 60 % 24, minute % 60)
 
+    /**
+     * 時計の表示（25:00 / 1:05:09）。
+     * 残り時間は切り上げ（[roundUp]。「00:00」になるのは終わったとき）、経過時間は切り捨てる。
+     */
+    fun clock(millis: Long, roundUp: Boolean = false): String {
+        val ms = millis.coerceAtLeast(0)
+        val total = if (roundUp) (ms + 999) / 1000 else ms / 1000
+        val h = total / 3600
+        val m = total % 3600 / 60
+        val sec = total % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+    }
+
     fun dayOfWeekShort(d: DayOfWeek): String = d.getDisplayName(TextStyle.SHORT, Locale.JAPANESE)
 
     fun dateLong(date: LocalDate): String = "${date.year}年${date.monthValue}月${date.dayOfMonth}日(${dayOfWeekShort(date.dayOfWeek)})"

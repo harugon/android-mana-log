@@ -24,6 +24,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -36,6 +37,7 @@ import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.common.animateProgress
 import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.theme.LocalStatusColors
 
@@ -70,6 +72,7 @@ fun GrowthCard(
         Spacer(Modifier.height(12.dp))
         val remaining = growth.next?.let { "次のLv.まで あと${Format.duration(growth.secondsToNext)}" } ?: "最大レベル！"
         val summary = "ともしび Lv.${growth.level.level} ${growth.level.title}。${growth.exp} EXP。$remaining。"
+        val expProgress by animateProgress(growth.progress, label = "exp")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = summary }) {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -79,7 +82,7 @@ fun GrowthCard(
                 }
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(
-                    progress = { growth.progress },
+                    progress = { expProgress },
                     modifier = Modifier.fillMaxWidth().height(8.dp),
                     color = LocalStatusColors.current.flame,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,

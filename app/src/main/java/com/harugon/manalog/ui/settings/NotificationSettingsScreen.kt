@@ -46,7 +46,7 @@ import com.harugon.manalog.domain.logic.ReminderRule
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.SectionHeader
 import com.harugon.manalog.ui.common.TimeRangeSelector
-import com.harugon.manalog.ui.home.tryStart
+import com.harugon.manalog.ui.common.tryStart
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
