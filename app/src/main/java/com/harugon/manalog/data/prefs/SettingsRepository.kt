@@ -160,6 +160,7 @@ class SettingsRepository(private val context: Context) {
         val N_MAX = intPreferencesKey("notif_max_per_day")
         val N_INTERVAL = intPreferencesKey("notif_interval_min")
         val N_SKIP_MORNING = booleanPreferencesKey("notif_skip_morning_streak")
+        val N_SMART = booleanPreferencesKey("notif_smart_timing")
 
         fun ruleEnabled(name: String) = booleanPreferencesKey("notif_${name}_enabled")
         fun ruleStart(name: String) = intPreferencesKey("notif_${name}_start")
@@ -201,6 +202,7 @@ class SettingsRepository(private val context: Context) {
                 maxRemindersPerDay = this[Keys.N_MAX] ?: d.maxRemindersPerDay,
                 minReminderIntervalMinutes = this[Keys.N_INTERVAL] ?: d.minReminderIntervalMinutes,
                 skipMorningWhenStreak = this[Keys.N_SKIP_MORNING] ?: d.skipMorningWhenStreak,
+                smartTiming = this[Keys.N_SMART] ?: d.smartTiming,
             ),
             liveUpdateEnabled = this[Keys.LIVE_ENABLED] ?: true,
             aiCheerEnabled = this[Keys.AI_CHEER] ?: true,
@@ -274,6 +276,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setMaxReminders(value: Int) = context.dataStore.edit { it[Keys.N_MAX] = value.coerceIn(0, 5) }
     suspend fun setReminderInterval(minutes: Int) = context.dataStore.edit { it[Keys.N_INTERVAL] = minutes.coerceIn(60, 12 * 60) }
     suspend fun setSkipMorningWhenStreak(value: Boolean) = context.dataStore.edit { it[Keys.N_SKIP_MORNING] = value }
+    suspend fun setSmartTiming(value: Boolean) = context.dataStore.edit { it[Keys.N_SMART] = value }
 
     suspend fun setLiveUpdateEnabled(v: Boolean) = context.dataStore.edit { it[Keys.LIVE_ENABLED] = v }
 

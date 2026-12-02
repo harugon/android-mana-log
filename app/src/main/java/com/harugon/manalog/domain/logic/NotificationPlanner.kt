@@ -9,6 +9,8 @@ enum class NotificationType(val label: String, val isReminder: Boolean) {
     GOAL_REMAINING("目標未達", true),
     STREAK_KEEP("継続維持", true),
     RESUME("再開", true),
+    /** 学習リズムに合わせた「いつもの時間」の合図 */
+    USUAL_TIME("いつもの時間", true),
     SNOOZE("再通知", true),
     ACHIEVEMENT("達成", false),
 }
@@ -33,10 +35,12 @@ data class NotificationConfig(
     val resume: ReminderRule = ReminderRule(true, MinuteWindow(8 * 60, 20 * 60)),
     val achievementEnabled: Boolean = true,
     val quiet: MinuteWindow = MinuteWindow(22 * 60, 8 * 60),
-    val maxRemindersPerDay: Int = 2,
+    val maxRemindersPerDay: Int = 3,
     val minReminderIntervalMinutes: Int = 180,
     /** 前日までの連続記録がある場合は朝の促進を省略し、夕方・夜枠を確保する */
     val skipMorningWhenStreak: Boolean = true,
+    /** 学習リズム（いつも勉強を始める時刻）に合わせて知らせる */
+    val smartTiming: Boolean = true,
 )
 
 data class NotificationLogEntry(
@@ -72,6 +76,10 @@ data class PlannerInput(
     val todayLog: List<NotificationLogEntry>,
     /** 「1時間後に再通知」からの実行か。値はWorkManagerの実行を一意にするID */
     val snoozeRequestId: String? = null,
+    /** 今日の「いつも勉強を始める時刻」（0:00からの分）。わからない場合は null（固定の時間帯で知らせる） */
+    val usualStartMinute: Int? = null,
+    /** 昨日から遡って、まったく学習しなかった日が続いた日数（休息日は数えずに飛ばす） */
+    val idleDays: Int = 0,
 )
 
 data class PlannedNotification(
@@ -91,6 +99,35 @@ data class PlannedNotification(
 object NotificationPlanner {
 
     val MILESTONES = listOf(7, 30, 100)
+
+    /** 「いつもの時間」の通知を出せる範囲：いつもの時刻の5分前〜45分後 */
+    const val USUAL_BEFORE_MINUTES = StudyRhythmAnalyzer.LEAD_MINUTES
+    const val USUAL_AFTER_MINUTES = 45
+
+    /** 連続記録の維持（夜のラストチャンス）は、前の通知からこの時間が空いていれば間隔ルールより優先する */
+    const val STREAK_KEEP_MIN_GAP_MINUTES = 60
+
+    /** 学習しない日がこの日数続いたら、1日1回に控える */
+    const val IDLE_REDUCE_DAYS = 3
+
+    /** 学習しない日がこの日数続いたら、3日に1回に控える */
+    const val IDLE_PAUSE_DAYS = 7
+
+    /**
+     * 通知に使える「いつもの時刻」。設定でオフ、またはその時刻が静音時間に入る場合（朝が早い人など）は null にして、
+     * 決まった時間帯の通知に任せる。
+     */
+    fun usableUsualStart(cfg: NotificationConfig, usualStartMinute: Int?): Int? =
+        usualStartMinute?.takeIf { cfg.enabled && cfg.smartTiming && !cfg.quiet.contains(it) }
+
+    /**
+     * 学習しない日が続いたときの1日の上限（反応のない通知を送り続けて、通知を切られないように）。
+     */
+    fun effectiveMaxReminders(cfg: NotificationConfig, today: LocalDate, idleDays: Int): Int = when {
+        idleDays >= IDLE_PAUSE_DAYS -> if (Math.floorMod(today.toEpochDay(), 3L) == 0L) minOf(1, cfg.maxRemindersPerDay) else 0
+        idleDays >= IDLE_REDUCE_DAYS -> minOf(1, cfg.maxRemindersPerDay)
+        else -> cfg.maxRemindersPerDay
+    }
 
     fun plan(input: PlannerInput): List<PlannedNotification> {
         val cfg = input.config
@@ -120,7 +157,7 @@ object NotificationPlanner {
         // リマインダー：達成済み・静音中・アプリ使用中は送らない
         if (achieved || quiet || input.appInForeground) return result
         val sentReminders = input.todayLog.filter { it.type.isReminder && it.status == LogStatus.SENT }
-        if (sentReminders.size >= cfg.maxRemindersPerDay) return result
+        if (sentReminders.size >= effectiveMaxReminders(cfg, input.today, input.idleDays)) return result
 
         val remainingMin = ((input.goalSeconds - input.todaySeconds + 59) / 60).coerceAtLeast(1)
 
@@ -138,28 +175,43 @@ object NotificationPlanner {
             return result
         }
 
-        val last = sentReminders.maxOfOrNull { it.sentAt }
-        if (last != null && input.nowMillis - last < cfg.minReminderIntervalMinutes * 60_000L) return result
-
         val m = input.minuteOfDay
+        val sinceLast = sentReminders.maxOfOrNull { it.sentAt }?.let { (input.nowMillis - it) / 60_000L }
+        fun spaced(minGapMinutes: Int) = sinceLast == null || sinceLast >= minGapMinutes
         fun ok(type: NotificationType, rule: ReminderRule) = rule.enabled && rule.window.contains(m) && type !in sentTypes
 
-        // 優先度：継続維持 > 再開 > 目標未達/未学習 > 朝の促進
+        // 学習リズムがわかっていれば、本人の「いつもの時刻」に合わせる
+        val usual = usableUsualStart(cfg, input.usualStartMinute)
+        val usualWindow = usual?.let { MinuteWindow((it - USUAL_BEFORE_MINUTES).coerceAtLeast(0), (it + USUAL_AFTER_MINUTES).coerceAtMost(24 * 60)) }
+        // いつもの時刻より前に「まだ学習していない」と言わない（夜型の人に夕方から催促しない）
+        val beforeUsual = usual != null && m < usual
+
+        val normalGap = spaced(cfg.minReminderIntervalMinutes)
+        // 優先度：継続維持 > 再開 > いつもの時間 > 目標未達/未学習 > 朝の促進
         val candidate: Pair<NotificationType, String>? = when {
-            ok(NotificationType.STREAK_KEEP, cfg.streakKeep) && input.streakBeforeToday >= 1 ->
+            // 夜のラストチャンス：前の通知から1時間空いていれば、間隔ルールより優先する
+            ok(NotificationType.STREAK_KEEP, cfg.streakKeep) && input.streakBeforeToday >= 1 &&
+                spaced(minOf(cfg.minReminderIntervalMinutes, STREAK_KEEP_MIN_GAP_MINUTES)) ->
                 NotificationType.STREAK_KEEP to Messages.streakKeep(input.streakBeforeToday, remainingMin)
+
+            !normalGap -> null
 
             ok(NotificationType.RESUME, cfg.resume) && input.consecutiveMissedDays >= 3 && input.todayMeasurable && input.todaySeconds == 0L ->
                 NotificationType.RESUME to Messages.resume()
+
+            // 「いつもの時間」は学習していないと断定しない文面なので、手動記録・タイマーだけで使う人にも出す
+            usual != null && usualWindow!!.contains(m) && NotificationType.USUAL_TIME !in sentTypes && input.todaySeconds == 0L ->
+                NotificationType.USUAL_TIME to Messages.usualTime(usual)
 
             ok(NotificationType.GOAL_REMAINING, cfg.goalRemaining) && input.todaySeconds > 0 ->
                 NotificationType.GOAL_REMAINING to Messages.goalRemaining(remainingMin)
 
             // 計測不能時は「学習していない」と断定する通知を送らない
-            ok(NotificationType.NOT_STARTED, cfg.notStarted) && input.todaySeconds == 0L && input.todayMeasurable ->
+            ok(NotificationType.NOT_STARTED, cfg.notStarted) && input.todaySeconds == 0L && input.todayMeasurable && !beforeUsual ->
                 NotificationType.NOT_STARTED to Messages.notStarted()
 
-            ok(NotificationType.MORNING, cfg.morning) && input.todaySeconds == 0L && input.todayMeasurable &&
+            // 学習リズムがわかっていれば、朝の決まった時間の促進は「いつもの時間」に置き換える
+            ok(NotificationType.MORNING, cfg.morning) && input.todaySeconds == 0L && input.todayMeasurable && usual == null &&
                 !(cfg.skipMorningWhenStreak && input.streakBeforeToday >= 1) ->
                 NotificationType.MORNING to Messages.morning(input.goalSeconds)
 
@@ -185,6 +237,7 @@ object Messages {
         NotificationType.GOAL_REMAINING -> "もう少しで目標達成"
         NotificationType.STREAK_KEEP -> "連続記録を続けよう"
         NotificationType.RESUME -> "おかえりなさい"
+        NotificationType.USUAL_TIME -> "いつもの勉強の時間"
         NotificationType.SNOOZE -> "学習のお知らせ"
         NotificationType.ACHIEVEMENT -> "今日の目標達成！"
     }
@@ -198,6 +251,7 @@ object Messages {
     fun goalRemaining(remainingMin: Long) = "あと${remainingMin}分で今日の目標達成！"
     fun streakKeep(streak: Int, remainingMin: Long) = "${streak + 1}日間の記録まで、あと少し。（あと${remainingMin}分）"
     fun resume() = "今日からまた始めよう。1分だけでも大丈夫。"
+    fun usualTime(minute: Int) = "そろそろ、いつもの勉強の時間（%d:%02dごろ）".format(minute / 60 % 24, minute % 60)
     fun snoozeGeneric() = "そろそろ学習してみませんか？少しだけでも前へ。"
     fun achievement(milestone: Int?) =
         if (milestone != null) "${milestone}日連続で目標達成！今日の目標もクリアです。おめでとう！" else "今日の目標達成！おめでとう！"

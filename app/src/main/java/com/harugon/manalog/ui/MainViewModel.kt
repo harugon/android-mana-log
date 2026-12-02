@@ -14,6 +14,8 @@ import com.harugon.manalog.domain.logic.GrowthCalculator
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.MinuteWindow
 import com.harugon.manalog.domain.logic.StatsCalculator
+import com.harugon.manalog.domain.logic.StudyRhythm
+import com.harugon.manalog.domain.logic.StudyRhythmAnalyzer
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerConfig
 import com.harugon.manalog.domain.logic.TimerMode
@@ -60,6 +62,9 @@ class StatsBundle(
     val groupStreaks: Map<Long, Int> by lazy { calc.groupStreaks() }
     val enabledApps get() = snapshot.apps.filter { it.enabled }
     fun appName(pkg: String): String = snapshot.apps.firstOrNull { it.packageName == pkg }?.displayName ?: pkg
+
+    /** 学習リズム（いつも勉強を始める時刻）。通知のタイミングに使う */
+    val rhythm: StudyRhythm by lazy { StudyRhythmAnalyzer.analyze(calc.today, zone, snapshot.usage, snapshot.manual) }
 
     /** 「すべてのグループ」の目標を達成すると今日の達成になる */
     val allGroupsMode: Boolean
@@ -448,6 +453,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     fun setMaxReminders(v: Int) = viewModelScope.launch { settingsRepository.setMaxReminders(v) }
     fun setReminderInterval(min: Int) = viewModelScope.launch { settingsRepository.setReminderInterval(min) }
     fun setSkipMorning(v: Boolean) = viewModelScope.launch { settingsRepository.setSkipMorningWhenStreak(v) }
+    fun setSmartTiming(v: Boolean) = viewModelScope.launch { settingsRepository.setSmartTiming(v) }
 
     fun deleteAppHistory(pkg: String) = viewModelScope.launch {
         repository.deleteAppHistory(pkg)

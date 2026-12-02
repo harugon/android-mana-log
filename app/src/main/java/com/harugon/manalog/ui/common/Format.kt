@@ -1,5 +1,6 @@
 package com.harugon.manalog.ui.common
 
+import com.harugon.manalog.domain.logic.StudyRhythm
 import com.harugon.manalog.domain.model.DayStatus
 import java.time.DayOfWeek
 import java.time.Instant
@@ -49,6 +50,20 @@ object Format {
         val m = total % 3600 / 60
         val sec = total % 60
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+    }
+
+    /** 学習リズムの説明（「平日は20:10ごろ、休日は9:30ごろ」「毎日20:10ごろ」）。わからなければ null */
+    fun rhythm(r: StudyRhythm): String? {
+        fun t(m: Int) = "%d:%02d".format(m / 60 % 24, m % 60)
+        val wd = r.weekdayStart
+        val we = r.weekendStart
+        return when {
+            wd != null && we != null && wd == we -> "毎日${t(wd)}ごろ"
+            wd != null && we != null -> "平日は${t(wd)}ごろ、休日は${t(we)}ごろ"
+            wd != null -> "平日は${t(wd)}ごろ"
+            we != null -> "休日は${t(we)}ごろ"
+            else -> null
+        }
     }
 
     fun dayOfWeekShort(d: DayOfWeek): String = d.getDisplayName(TextStyle.SHORT, Locale.JAPANESE)

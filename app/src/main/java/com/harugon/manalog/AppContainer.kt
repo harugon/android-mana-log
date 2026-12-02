@@ -44,7 +44,7 @@ class AppContainer(context: Context) {
     val syncUseCase by lazy {
         SyncUseCase(
             appContext, database, repository, collector, notificationHelper, installedApps, liveSession, cheerService,
-            settingsRepository, studyTimer,
+            settingsRepository, studyTimer, workScheduler,
         )
     }
 

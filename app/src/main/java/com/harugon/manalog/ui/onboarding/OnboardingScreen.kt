@@ -64,6 +64,7 @@ import com.harugon.manalog.AppContainer
 import com.harugon.manalog.data.repository.ManaLogRepository
 import com.harugon.manalog.domain.logic.GoalAdvice
 import com.harugon.manalog.domain.logic.MascotMood
+import com.harugon.manalog.domain.logic.NotificationConfig
 import com.harugon.manalog.ui.apps.AppSelectList
 import com.harugon.manalog.ui.apps.AppSelectViewModel
 import com.harugon.manalog.ui.common.Format
@@ -322,7 +323,11 @@ private fun NotificationStep(notify: Boolean, onChange: (Boolean) -> Unit) {
             else "通知なしでも大丈夫。アプリを開いたら、いつでもここで待ってるね。",
             MascotMood.IDLE,
         )
-        StepTitle("応援通知", "学習状況に合わせて、1日に最大2回まで応援の通知を送ります。時間帯や種類はあとから設定で変更できます。")
+        StepTitle(
+            "応援通知",
+            "学習状況に合わせて、1日に最大${NotificationConfig().maxRemindersPerDay}回まで応援の通知を送ります。" +
+                "勉強した日が少したまると、いつも勉強を始める時刻に合わせてお知らせします。時間帯や種類はあとから設定で変更できます。",
+        )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -331,7 +336,7 @@ private fun NotificationStep(notify: Boolean, onChange: (Boolean) -> Unit) {
             Switch(checked = notify, onCheckedChange = onChange)
         }
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val d = com.harugon.manalog.domain.logic.NotificationConfig()
+            val d = NotificationConfig()
             Text("初期設定の時間帯", style = MaterialTheme.typography.titleSmall)
             Bullet("朝の学習促進：${Format.minuteOfDay(d.morning.window.startMinute)}〜${Format.minuteOfDay(d.morning.window.endMinute)}")
             Bullet("未学習・目標未達：${Format.minuteOfDay(d.notStarted.window.startMinute)}〜${Format.minuteOfDay(d.notStarted.window.endMinute)}")

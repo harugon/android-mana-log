@@ -42,8 +42,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.data.prefs.SettingsRepository.Rule
 import com.harugon.manalog.domain.logic.MinuteWindow
 import com.harugon.manalog.domain.logic.NotificationConfig
+import com.harugon.manalog.domain.logic.NotificationPlanner
 import com.harugon.manalog.domain.logic.ReminderRule
+import com.harugon.manalog.domain.logic.StudyRhythm
+import com.harugon.manalog.domain.logic.StudyRhythmAnalyzer
 import com.harugon.manalog.ui.MainViewModel
+import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionHeader
 import com.harugon.manalog.ui.common.TimeRangeSelector
 import com.harugon.manalog.ui.common.tryStart
@@ -109,8 +113,16 @@ fun NotificationSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             HorizontalDivider(Modifier.padding(top = 8.dp))
+            SectionHeader("学習リズム")
+            stats?.let { s -> SmartTimingRow(s.rhythm, n, vm) }
+
+            HorizontalDivider(Modifier.padding(top = 8.dp))
             SectionHeader("通知の種類と時間帯")
-            RuleRow("朝の学習促進", "まだ学習していない朝に", n.morning, n.enabled, Rule.MORNING, vm)
+            RuleRow(
+                "朝の学習促進",
+                if (n.smartTiming) "まだ学習していない朝に（いつもの時間がわかると、そちらのお知らせに置き換えます）" else "まだ学習していない朝に",
+                n.morning, n.enabled, Rule.MORNING, vm,
+            )
             RuleRow("未学習", "夕方までに学習アプリを開いていないとき", n.notStarted, n.enabled, Rule.NOT_STARTED, vm)
             RuleRow("目標未達", "学習したが目標に届いていないとき", n.goalRemaining, n.enabled, Rule.GOAL_REMAINING, vm)
             RuleRow("継続維持", "連続記録があり、今日まだ未達のとき", n.streakKeep, n.enabled, Rule.STREAK_KEEP, vm)
@@ -145,6 +157,12 @@ fun NotificationSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             StepperRow("リマインダーの間隔", "${n.minReminderIntervalMinutes / 60}時間以上", n.enabled,
                 onMinus = { vm.setReminderInterval(n.minReminderIntervalMinutes - 60) },
                 onPlus = { vm.setReminderInterval(n.minReminderIntervalMinutes + 60) })
+            Text(
+                "まったく勉強しない日が${NotificationPlanner.IDLE_REDUCE_DAYS}日続くと1日1回、${NotificationPlanner.IDLE_PAUSE_DAYS}日続くと3日に1回に自動で控えます。連続記録が途切れそうな夜のお知らせは、前の通知から1時間空いていれば届きます。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
             SwitchRow(
                 "連続記録中は朝の通知を省略",
                 "夕方・夜の通知の枠を確保します",
@@ -161,6 +179,31 @@ fun NotificationSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** いつもの時間に知らせる（学習リズム）。割り出した時刻と、その根拠を表示する */
+@Composable
+private fun SmartTimingRow(rhythm: StudyRhythm, n: NotificationConfig, vm: MainViewModel) {
+    val described = Format.rhythm(rhythm)
+    val detail = when {
+        described != null ->
+            "${described}に勉強を始めることが多いようです。その少し前にお知らせし、それより前には「まだ学習していない」の通知を送りません。"
+        rhythm.sampleDays >= StudyRhythmAnalyzer.MIN_DAYS_TOTAL ->
+            "日によって勉強を始める時刻がばらついているため、いまは決まった時間帯でお知らせしています。"
+        else ->
+            "勉強した日が${StudyRhythmAnalyzer.MIN_DAYS_TOTAL}日ほどたまると、いつも勉強を始める時刻に合わせてお知らせします（いまは${rhythm.sampleDays}日分）。"
+    }
+    val quietNote = listOfNotNull(rhythm.weekdayStart, rhythm.weekendStart).any { n.quiet.contains(it) }
+    SwitchRow("いつもの時間に知らせる", detail, n.smartTiming, n.enabled) { vm.setSmartTiming(it) }
+    Text(
+        buildString {
+            if (quietNote) append("静音時間と重なる日は、決まった時間帯でお知らせします。")
+            append("直近${StudyRhythmAnalyzer.LOOKBACK_DAYS / 7}週間の、この端末の学習記録（登録した学習アプリの利用時間・手動記録・タイマー）だけを使い、平日と休日を分けて求めます。")
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
+    )
 }
 
 @Composable

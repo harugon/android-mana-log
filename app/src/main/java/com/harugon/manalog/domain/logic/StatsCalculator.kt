@@ -240,6 +240,26 @@ class StatsCalculator(private val input: StatsInput) {
     }
 
     /**
+     * 昨日から遡って、まったく学習しなかった日（未学習）が続いた日数。休息日は飛ばし、学習した日・未計測の日・利用開始前で止める。
+     * 少しでも学習した日（未達を含む）はリセットする（通知を控えるかどうかの判定用。連続記録の判定とは別）。
+     */
+    fun idleDays(maxDays: Int = 30): Int {
+        val start = setupDate ?: return 0
+        var count = 0
+        var d = today.minusDays(1)
+        repeat(maxDays) {
+            if (d < start) return count
+            when (day(d).status) {
+                DayStatus.MISSED -> count++
+                DayStatus.REST -> Unit
+                else -> return count
+            }
+            d = d.minusDays(1)
+        }
+        return count
+    }
+
+    /**
      * グループごとの連続達成日数（今日が達成なら今日を含む）。
      * 全体のストリークと同じく、今日の未達・休息日・確認待ちの未計測日では途切れない。
      */

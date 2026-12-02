@@ -29,6 +29,7 @@
 - 学習カレンダー（達成／学習あり・未達／未学習／未計測／休息日を色と記号で表示）
 - 分析（過去7日間グラフ、週・月合計、アプリ別、実績バッジ、学習パターン）
 - 応援通知（朝・未学習・目標未達・継続維持・再開・達成、静音時間・上限・間隔、1時間後に再通知）
+- **学習リズムに合わせた通知**（直近4週間の学習記録から平日・休日別の「いつも勉強を始める時刻」を求め、その少し前に知らせる。いつもの時刻より前には催促しない、夜の継続維持は1時間空けば届く、勉強しない日が続くと自動で控えめに。使うのは端末内の学習記録だけ）
 - 学習セッションの Live Update（Android 17 の `MetricStyle`：目標までのカウントダウン・今日の時間・連続日数）
 - ホーム画面ウィジェット（小/中、生成プレビュー）
 - 応援キャラクター「ともしび」（表情・アニメーション・達成時のお祝い）と、端末内の Gemini Nano による状況に合わせたひとこと（非対応端末ではテンプレート）
@@ -129,8 +130,8 @@ app/src/main/java/com/harugon/manalog/
 |---|---|---|
 | ![初期設定](docs/screenshots/46_onboarding_goal.png) | ![はじめての日](docs/screenshots/47_home_first_day.png) | ![はじめの一歩](docs/screenshots/50_home_guide_progress.png) |
 
-| ともしびを続けてタップ | 「5分だけ」とタイマーの相棒 |
-|---|---|
-| ![くすぐったい](docs/screenshots/48_mascot_tickle.png) | ![5分だけ](docs/screenshots/49_timer_quick_start.png) |
+| ともしびを続けてタップ | 「5分だけ」とタイマーの相棒 | 学習リズムに合わせた通知 |
+|---|---|---|
+| ![くすぐったい](docs/screenshots/48_mascot_tickle.png) | ![5分だけ](docs/screenshots/49_timer_quick_start.png) | ![学習リズム](docs/screenshots/51_notification_rhythm.png) |
 
 （Robolectric 上で実アプリを起動して撮影したものです。データはテスト用のサンプルです）
