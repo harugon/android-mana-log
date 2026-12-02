@@ -243,6 +243,16 @@ class GrowthScreenshotTest {
         compose.onNodeWithText("ホームに育成カードを表示").performClick()
         compose.waitForIdle()
         assertFalse(runBlocking { app.container.settingsRepository.current().growth.homeVisible })
+
+        // 学習リズム：毎晩20時に勉強してきた記録から「いつもの時間」を割り出し、通知設定に表示する
+        compose.onNodeWithText("応援通知").performScrollTo().performClick()
+        compose.waitUntilText("いつもの時間に知らせる")
+        compose.waitUntilText("毎日20:00ごろに勉強を始めることが多いようです")
+        compose.onNodeWithText("いつもの時間に知らせる").performScrollTo()
+        capture("51_notification_rhythm")
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntilText("ともしびと学習の森")
+
         compose.onNodeWithText("ホーム").performClick()
         compose.waitUntilText("連続達成")
         assertEquals(0, compose.onAllNodes(hasText("森を見に行く")).fetchSemanticsNodes().size)

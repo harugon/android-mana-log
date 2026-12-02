@@ -33,6 +33,8 @@ enum class CheerSituation(val label: String) {
             NotificationType.GOAL_REMAINING -> GOAL_REMAINING
             NotificationType.STREAK_KEEP -> STREAK_KEEP
             NotificationType.RESUME -> RESUME
+            // 時間帯を問わない「さあ始めよう」の文を使う
+            NotificationType.USUAL_TIME -> HOME_START
             NotificationType.ACHIEVEMENT -> ACHIEVEMENT
         }
 

@@ -2,6 +2,7 @@ package com.harugon.manalog.ui.common
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,6 +13,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.harugon.manalog.domain.model.ManualSessionData
+import com.harugon.manalog.domain.model.StudyGroup
+import com.harugon.manalog.ui.groups.SubjectChips
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -46,7 +50,7 @@ fun ManualEntryDialog(
     now: Long,
     initialDate: LocalDate,
     existing: ManualSessionData?,
-    groups: List<com.harugon.manalog.domain.model.StudyGroup> = emptyList(),
+    groups: List<StudyGroup> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (start: Long, end: Long, memo: String?, groupId: Long?) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -102,6 +106,16 @@ fun ManualEntryDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // よく使う時間はタップで入力できる
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DURATION_PRESETS.forEach { m ->
+                        FilterChip(
+                            selected = duration == m,
+                            onClick = { durationText = m.toString() },
+                            label = { Text("${m}分") },
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = memo,
                     onValueChange = { memo = it },
@@ -112,20 +126,7 @@ fun ManualEntryDialog(
                 )
                 if (groups.isNotEmpty()) {
                     Text("学習グループ", style = MaterialTheme.typography.labelLarge)
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        androidx.compose.material3.FilterChip(selected = groupId == null, onClick = { groupId = null }, label = { Text("なし") })
-                        groups.forEach { g ->
-                            androidx.compose.material3.FilterChip(
-                                selected = groupId == g.id,
-                                onClick = { groupId = g.id },
-                                label = { Text(g.name) },
-                                leadingIcon = { com.harugon.manalog.ui.groups.GroupDot(g.colorKey, 10.dp) },
-                            )
-                        }
-                    }
+                    SubjectChips(groups = groups, selected = groupId, onSelect = { groupId = it })
                 }
                 if (error != null) {
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -189,3 +190,4 @@ fun ManualEntryDialog(
 }
 
 private const val MAX_MINUTES = 720
+private val DURATION_PRESETS = listOf(5, 10, 15, 30, 60)

@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,10 +62,14 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.harugon.manalog.AppContainer
 import com.harugon.manalog.data.repository.ManaLogRepository
+import com.harugon.manalog.domain.logic.GoalAdvice
+import com.harugon.manalog.domain.logic.MascotMood
+import com.harugon.manalog.domain.logic.NotificationConfig
 import com.harugon.manalog.ui.apps.AppSelectList
 import com.harugon.manalog.ui.apps.AppSelectViewModel
 import com.harugon.manalog.ui.common.Format
-import com.harugon.manalog.ui.home.tryStart
+import com.harugon.manalog.ui.common.tryStart
+import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.settings.GoalPicker
 import com.harugon.manalog.ui.theme.BrandGreen
 import kotlinx.coroutines.launch
@@ -126,13 +131,16 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
                 0 -> WelcomeStep(consent) { consent = it }
                 1 -> UsageStep(usageGranted) { context.tryStart(container.usageAccess.settingsIntent()) }
                 2 -> Column(Modifier.fillMaxSize()) {
+                    GuideBubble("いつも使っている勉強アプリを教えてね。あとから変えられるよ。", MascotMood.CHEER, size = 56.dp)
                     StepTitle("学習アプリを選ぶ", "利用時間を記録したいアプリを1つ以上選んでください。ブラウザはアプリ全体の時間しか区別できません。")
                     AppSelectList(appVm, Modifier.weight(1f))
                 }
                 3 -> ScrollStep {
+                    // 選んだ時間に合わせて、ともしびがひとこと
+                    GuideBubble(GoalAdvice.comment(goal), MascotMood.CHEER)
                     StepTitle("1日の目標", "毎日の学習時間の目標です。あとから変更できます。まずは無理のない時間から始めましょう。")
-                    Spacer(Modifier.height(24.dp))
-                    GoalPicker(goal, onChange = { goal = it })
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.padding(horizontal = 24.dp)) { GoalPicker(goal, onChange = { goal = it }) }
                 }
                 else -> NotificationStep(notify) { notify = it }
             }
@@ -177,6 +185,30 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
     }
 }
 
+/** ともしびの案内（タップすると跳ねる。続けてタップするとくすぐったがる） */
+@Composable
+private fun GuideBubble(text: String, mood: MascotMood, size: Dp = 72.dp, onTap: () -> Unit = {}) {
+    MascotCard(
+        message = text,
+        mood = mood,
+        aiGenerated = false,
+        celebrateKey = 0,
+        onTap = onTap,
+        modifier = Modifier.padding(start = 16.dp, end = 24.dp, top = 8.dp),
+        // 使い始めのともしびは Lv.1（ホームの育成カードと同じ姿）
+        level = 1,
+        size = size,
+        tapLabel = "ともしびに話しかける",
+    )
+}
+
+/** 最初のあいさつ（タップするたびに自己紹介が続く） */
+private val GREETINGS = listOf(
+    "はじめまして！ぼくは「ともしび」。きみの毎日の学びを、となりで応援するよ。",
+    "ぼくは小さな炎の妖精。きみが勉強するほど、大きく育つんだ！",
+    "勉強した時間で、ぼくの住む森も広がっていくよ。お楽しみに！",
+)
+
 @Composable
 private fun ScrollStep(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { content() }
@@ -206,6 +238,9 @@ private fun WelcomeStep(consent: Boolean, onConsent: (Boolean) -> Unit) {
             Text("まなログ", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("今日も、少しだけ前へ。", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
+        var greeting by rememberSaveable { mutableIntStateOf(0) }
+        Spacer(Modifier.height(8.dp))
+        GuideBubble(GREETINGS[greeting % GREETINGS.size], MascotMood.CHEER, onTap = { greeting++ })
         StepTitle(
             "学習の習慣化をサポートします",
             "選んだ学習アプリ（語学・資格・プログラミング・読書など）の利用時間を自動で記録し、学習日や連続達成日数を見える化します。学習状況に合わせて応援の通知も届きます。",
@@ -252,6 +287,11 @@ private fun Bullet(text: String) {
 @Composable
 private fun UsageStep(granted: Boolean, onOpenSettings: () -> Unit) {
     ScrollStep {
+        GuideBubble(
+            if (granted) "ありがとう！これで勉強した時間を、ぼくが自動でメモしておけるよ。"
+            else "勉強アプリを開いていた時間を、ぼくが自動でメモしておくね。画面の中身は見ないから安心してね。",
+            if (granted) MascotMood.CELEBRATE else MascotMood.IDLE,
+        )
         StepTitle(
             "使用状況へのアクセス",
             "学習アプリの利用時間を自動で記録するには、Androidの設定で「まなログ」に使用状況へのアクセスを許可してください。\n\n設定画面が開いたら一覧から「まなログ」を選び、許可をオンにして戻ってきてください。",
@@ -278,7 +318,16 @@ private fun UsageStep(granted: Boolean, onOpenSettings: () -> Unit) {
 @Composable
 private fun NotificationStep(notify: Boolean, onChange: (Boolean) -> Unit) {
     ScrollStep {
-        StepTitle("応援通知", "学習状況に合わせて、1日に最大2回まで応援の通知を送ります。時間帯や種類はあとから設定で変更できます。")
+        GuideBubble(
+            if (notify) "ときどき通知で声をかけるね。夜の静かな時間は、ぼくもおやすみするよ。"
+            else "通知なしでも大丈夫。アプリを開いたら、いつでもここで待ってるね。",
+            MascotMood.IDLE,
+        )
+        StepTitle(
+            "応援通知",
+            "学習状況に合わせて、1日に最大${NotificationConfig().maxRemindersPerDay}回まで応援の通知を送ります。" +
+                "勉強した日が少したまると、いつも勉強を始める時刻に合わせてお知らせします。時間帯や種類はあとから設定で変更できます。",
+        )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -287,7 +336,7 @@ private fun NotificationStep(notify: Boolean, onChange: (Boolean) -> Unit) {
             Switch(checked = notify, onCheckedChange = onChange)
         }
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            val d = com.harugon.manalog.domain.logic.NotificationConfig()
+            val d = NotificationConfig()
             Text("初期設定の時間帯", style = MaterialTheme.typography.titleSmall)
             Bullet("朝の学習促進：${Format.minuteOfDay(d.morning.window.startMinute)}〜${Format.minuteOfDay(d.morning.window.endMinute)}")
             Bullet("未学習・目標未達：${Format.minuteOfDay(d.notStarted.window.startMinute)}〜${Format.minuteOfDay(d.notStarted.window.endMinute)}")

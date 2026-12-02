@@ -277,8 +277,12 @@ private fun Pattern(s: StatsBundle) {
         }
         Spacer(Modifier.height(12.dp))
         val suggestion = pattern.suggestedStartMinute
+        val rhythm = Format.rhythm(s.rhythm)
+        val smart = s.snapshot.settings.notification.smartTiming
         Text(
-            if (suggestion != null) {
+            if (rhythm != null && smart) {
+                "${rhythm}に学習を始めることが多いようです。応援通知はこの時刻に合わせてお知らせします（設定 > 応援通知 > 学習リズム）。"
+            } else if (suggestion != null) {
                 "学習を始めることが多い時刻は ${Format.minuteOfDay(suggestion)} ごろです。通知の時間帯を合わせると続けやすくなるかもしれません（設定 > 通知 で変更できます）。"
             } else {
                 "学習した日が${PatternAnalyzer.MIN_LEARNING_DAYS}日以上になると、学習を始めやすい時刻を提案します（現在 ${pattern.learningDays}日）。"

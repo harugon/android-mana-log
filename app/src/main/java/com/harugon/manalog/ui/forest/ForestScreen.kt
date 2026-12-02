@@ -54,7 +54,7 @@ import com.harugon.manalog.domain.model.UnlockCondition
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionCard
-import com.harugon.manalog.ui.home.tryStart
+import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.theme.LocalStatusColors
 
 /** 学習の森（仕様 8.2）。ホームから遷移する */
@@ -66,6 +66,8 @@ fun ForestScreen(vm: MainViewModel, onBack: () -> Unit, onOpenCollection: () -> 
     val celebration by vm.celebration.collectAsStateWithLifecycle()
     val share by vm.shareRequests.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // 「はじめの一歩」の「学習の森をのぞいてみる」
+    LaunchedEffect(Unit) { vm.markForestVisited() }
     LaunchedEffect(share) {
         share?.let { context.tryStart(it); vm.consumeShareRequest() }
     }

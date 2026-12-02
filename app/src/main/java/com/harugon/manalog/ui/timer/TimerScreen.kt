@@ -1,6 +1,8 @@
 package com.harugon.manalog.ui.timer
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +46,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,18 +60,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -87,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.logic.StudyTimer
 import com.harugon.manalog.domain.logic.StudyTimerState
+import com.harugon.manalog.domain.logic.TimerCheer
 import com.harugon.manalog.domain.logic.TimerConfig
 import com.harugon.manalog.domain.logic.TimerMode
 import com.harugon.manalog.domain.logic.TimerPhase
@@ -95,11 +92,17 @@ import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.ConfirmDialog
 import com.harugon.manalog.ui.common.Format
+import com.harugon.manalog.ui.common.ProgressRing
 import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.common.rememberHaptics
+import com.harugon.manalog.ui.common.rememberNow
+import com.harugon.manalog.ui.common.tryStart
+import com.harugon.manalog.ui.groups.GoalProgressRow
 import com.harugon.manalog.ui.groups.GroupColors
 import com.harugon.manalog.ui.groups.GroupDot
-import com.harugon.manalog.ui.home.tryStart
-import kotlinx.coroutines.delay
+import com.harugon.manalog.ui.groups.SubjectChips
+import com.harugon.manalog.ui.mascot.ConfettiOverlay
+import com.harugon.manalog.ui.mascot.MascotCard
 
 /** 休憩中の色 */
 private val BreakColor = Color(0xFF1E9A9A)
@@ -129,15 +132,22 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
     var finishing by remember { mutableStateOf(false) }
     var resumeAfterFinish by remember { mutableStateOf(false) }
     var autoFinishShownFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    val haptics = rememberHaptics()
+
+    // 記録できたら紙吹雪（画面を開いた時点の回数は数えない）
+    val recorded by vm.recordedPulse.collectAsStateWithLifecycle()
+    var seenPulse by rememberSaveable { mutableIntStateOf(recorded) }
+    var confettiKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(recorded) {
+        if (recorded > seenPulse) {
+            confettiKey++
+            haptics.celebrate()
+        }
+        seenPulse = recorded
+    }
 
     // 動いている間だけ細かく時計を進める
-    val now by produceState(System.currentTimeMillis(), active?.isRunning) {
-        value = System.currentTimeMillis()
-        while (active?.isRunning == true) {
-            delay(250)
-            value = System.currentTimeMillis()
-        }
-    }
+    val now by rememberNow(intervalMillis = 250, active = active?.isRunning == true)
     val timer = active
     val display = timer?.let { StudyTimer.normalize(it, now).first }
 
@@ -216,11 +226,24 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
 
             Controls(
                 state = display,
-                onStart = { vm.startTimer(mode, groupId) },
-                onPause = vm::pauseTimer,
-                onResume = vm::resumeTimer,
-                onSkipBreak = vm::skipBreak,
+                onStart = {
+                    haptics.confirm()
+                    vm.startTimer(mode, groupId)
+                },
+                onPause = {
+                    haptics.toggle(on = false)
+                    vm.pauseTimer()
+                },
+                onResume = {
+                    haptics.toggle(on = true)
+                    vm.resumeTimer()
+                },
+                onSkipBreak = {
+                    haptics.tap()
+                    vm.skipBreak()
+                },
                 onFinish = {
+                    haptics.tap()
                     resumeAfterFinish = display?.isRunning == true
                     if (display?.isRunning == true) vm.pauseTimer()
                     finishing = true
@@ -245,9 +268,18 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
                 ExactAlarmHint(onOpen = { context.tryStart(vm.exactAlarmSettingsIntent()) })
             }
 
+            TimerCompanion(
+                state = display,
+                idleMode = mode,
+                level = s.growth.level.level,
+                animate = s.snapshot.settings.growth.animation,
+                celebrateKey = confettiKey,
+            )
+
             TodaySubjects(s, pendingMillis = display?.focusMillis(now) ?: 0L, pendingGroupId = display?.groupId)
             Spacer(Modifier.height(24.dp))
         }
+        ConfettiOverlay(trigger = confettiKey, modifier = Modifier.padding(padding))
     }
 
     if (showSettings) {
@@ -271,10 +303,12 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
             groups = groups,
             canContinue = !display.completed,
             onRecord = { memo, gid ->
+                haptics.confirm()
                 finishing = false
                 vm.finishTimer(memo, record = true, groupId = gid)
             },
             onDiscard = {
+                haptics.reject()
                 finishing = false
                 vm.finishTimer(null, record = false)
             },
@@ -334,16 +368,7 @@ private fun SubjectSelector(groups: List<StudyGroup>, selected: Long?, onSelect:
     Column(Modifier.fillMaxWidth()) {
         Text("教科", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(4.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("なし") })
-            groups.forEach { g ->
-                FilterChip(
-                    selected = selected == g.id,
-                    onClick = { onSelect(g.id) },
-                    label = { Text(g.name) },
-                    leadingIcon = { GroupDot(g.colorKey, 10.dp) },
-                )
-            }
+        SubjectChips(groups = groups, selected = selected, onSelect = onSelect) {
             AssistChip(
                 onClick = onAdd,
                 label = { Text("教科を追加") },
@@ -412,11 +437,14 @@ private fun TimerDial(
         target != null -> if (state == null) 1f else ((remaining ?: 0L).toFloat() / target).coerceIn(0f, 1f)
         else -> goalProgress
     }
-    val ringColor = when {
-        inBreak -> BreakColor
-        state != null && !state.isRunning && !state.isWaitingFocus -> MaterialTheme.colorScheme.outline
-        else -> accent
-    }
+    val ringColor by animateColorAsState(
+        when {
+            inBreak -> BreakColor
+            state != null && !state.isRunning && !state.isWaitingFocus -> MaterialTheme.colorScheme.outline
+            else -> accent
+        },
+        label = "ringColor",
+    )
     val label = when {
         state == null -> when (mode) {
             TimerMode.POMODORO -> "集中 ${config.focusMinutes}分"
@@ -440,26 +468,21 @@ private fun TimerDial(
         mode == TimerMode.STOPWATCH && goalSeconds > 0 -> "今日の目標達成！"
         else -> null
     }
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val clock = clockText(shown, roundUp = target != null)
+    val clock = Format.clock(shown, roundUp = target != null)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(264.dp)
             .clearAndSetSemantics { contentDescription = "$label ${Format.duration(shown / 1000)}" + (sub?.let { "、$it" } ?: "") },
     ) {
-        Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-            val stroke = 14.dp.toPx()
-            val inset = stroke / 2
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(track, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke))
-            if (progress > 0f) {
-                drawArc(
-                    ringColor, startAngle = -90f, sweepAngle = 360f * progress, useCenter = false,
-                    topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round),
-                )
-            }
-        }
+        // 時計は細かく進むので、次の更新までの間をつなぐ短い動きにする
+        ProgressRing(
+            progress = progress,
+            color = ringColor,
+            modifier = Modifier.fillMaxSize().padding(8.dp),
+            strokeWidth = 14.dp,
+            animationSpec = tween(300, easing = LinearEasing),
+        )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.titleSmall, color = if (inBreak) BreakColor else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
@@ -473,15 +496,6 @@ private fun TimerDial(
             }
         }
     }
-}
-
-/** 25:00 / 1:05:09。残り時間は切り上げ（「00:00」になるのは終わったとき）、経過時間は切り捨て */
-private fun clockText(millis: Long, roundUp: Boolean): String {
-    val total = if (roundUp) (millis + 999) / 1000 else millis / 1000
-    val h = total / 3600
-    val m = total % 3600 / 60
-    val sec = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
 }
 
 @Composable
@@ -602,42 +616,28 @@ private fun TodaySubjects(s: StatsBundle, pendingMillis: Long, pendingGroupId: L
             if (i == 0) {
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider()
+                Spacer(Modifier.height(4.dp))
             }
-            val extra = if (g.groupId == pendingGroupId) pendingSec else 0L
-            val shownSec = g.seconds + extra
-            val ratio = (shownSec.toFloat() / g.goalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
-            val done = shownSec >= g.goalSeconds
-            Column(
-                Modifier
-                    .padding(vertical = 8.dp)
-                    .clearAndSetSemantics {
-                        contentDescription = "${g.name}、${Format.duration(g.seconds)}" +
-                            (if (extra >= 60) "、計測中 ${Format.duration(extra)}" else "") +
-                            "、目標 ${Format.duration(g.goalSeconds.toLong())}"
-                    },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    GroupDot(g.colorKey)
-                    Spacer(Modifier.width(8.dp))
-                    Text(g.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        Format.minutesShort(g.seconds) + (if (extra >= 60) " ＋${Format.minutesShort(extra)}" else "") + " / ${g.goalSeconds / 60}分",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { ratio },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = GroupColors.of(g.colorKey),
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round,
-                    drawStopIndicator = {},
-                )
-            }
+            GoalProgressRow(g, pendingSeconds = if (g.groupId == pendingGroupId) pendingSec else 0L)
         }
     }
+}
+
+/** 勉強タイマーの相棒のともしび。タイマーの状態に合わせて声をかける（タップで別のひとこと） */
+@Composable
+private fun TimerCompanion(state: StudyTimerState?, idleMode: TimerMode, level: Int, animate: Boolean, celebrateKey: Int) {
+    var taps by rememberSaveable { mutableIntStateOf(0) }
+    val scene = TimerCheer.scene(state)
+    MascotCard(
+        message = TimerCheer.line(scene, state?.mode ?: idleMode, seed = taps + (state?.round ?: 0)),
+        mood = TimerCheer.mood(scene),
+        aiGenerated = false,
+        celebrateKey = celebrateKey,
+        onTap = { taps++ },
+        level = level,
+        animate = animate,
+        size = 64.dp,
+    )
 }
 
 @Composable
@@ -740,17 +740,7 @@ private fun FinishDialog(
                     Text("1分未満のため記録されません。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 } else {
                     Text("記録する教科", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = groupId == null, onClick = { groupId = null }, label = { Text("なし") })
-                        groups.forEach { g ->
-                            FilterChip(
-                                selected = groupId == g.id,
-                                onClick = { groupId = g.id },
-                                label = { Text(g.name) },
-                                leadingIcon = { GroupDot(g.colorKey, 10.dp) },
-                            )
-                        }
-                    }
+                    SubjectChips(groups = groups, selected = groupId, onSelect = { groupId = it })
                     OutlinedTextField(
                         value = memo,
                         onValueChange = { memo = it.take(100) },

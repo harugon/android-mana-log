@@ -1,5 +1,6 @@
 package com.harugon.manalog.ui.common
 
+import com.harugon.manalog.domain.logic.StudyRhythm
 import com.harugon.manalog.domain.model.DayStatus
 import java.time.DayOfWeek
 import java.time.Instant
@@ -37,6 +38,33 @@ object Format {
     fun dateTime(epochMillis: Long, zone: ZoneId): String = Instant.ofEpochMilli(epochMillis).atZone(zone).format(dateTimeFmt)
 
     fun minuteOfDay(minute: Int): String = "%02d:%02d".format(minute / 60 % 24, minute % 60)
+
+    /**
+     * 時計の表示（25:00 / 1:05:09）。
+     * 残り時間は切り上げ（[roundUp]。「00:00」になるのは終わったとき）、経過時間は切り捨てる。
+     */
+    fun clock(millis: Long, roundUp: Boolean = false): String {
+        val ms = millis.coerceAtLeast(0)
+        val total = if (roundUp) (ms + 999) / 1000 else ms / 1000
+        val h = total / 3600
+        val m = total % 3600 / 60
+        val sec = total % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
+    }
+
+    /** 学習リズムの説明（「平日は20:10ごろ、休日は9:30ごろ」「毎日20:10ごろ」）。わからなければ null */
+    fun rhythm(r: StudyRhythm): String? {
+        fun t(m: Int) = "%d:%02d".format(m / 60 % 24, m % 60)
+        val wd = r.weekdayStart
+        val we = r.weekendStart
+        return when {
+            wd != null && we != null && wd == we -> "毎日${t(wd)}ごろ"
+            wd != null && we != null -> "平日は${t(wd)}ごろ、休日は${t(we)}ごろ"
+            wd != null -> "平日は${t(wd)}ごろ"
+            we != null -> "休日は${t(we)}ごろ"
+            else -> null
+        }
+    }
 
     fun dayOfWeekShort(d: DayOfWeek): String = d.getDisplayName(TextStyle.SHORT, Locale.JAPANESE)
 

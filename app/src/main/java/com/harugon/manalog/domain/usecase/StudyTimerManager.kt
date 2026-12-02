@@ -39,9 +39,19 @@ class StudyTimerManager(
         val tooShort: Boolean,
     )
 
-    suspend fun start(mode: TimerMode, groupId: Long?, now: Long = System.currentTimeMillis()): StudyTimerState = mutex.withLock {
+    /**
+     * タイマーを始める。
+     * @param countdownMinutes カウントダウンの時間をこの回だけ変える（ホームの「5分だけ」など）。保存した設定は変えない
+     */
+    suspend fun start(
+        mode: TimerMode,
+        groupId: Long?,
+        now: Long = System.currentTimeMillis(),
+        countdownMinutes: Int? = null,
+    ): StudyTimerState = mutex.withLock {
         val prefs = settingsRepository.current().timer
-        val state = StudyTimer.start(mode, groupId, prefs.config, now)
+        val config = countdownMinutes?.let { prefs.config.copy(countdownMinutes = it).normalized() } ?: prefs.config
+        val state = StudyTimer.start(mode, groupId, config, now)
         settingsRepository.setTimerSelection(mode, groupId)
         settingsRepository.saveTimer(state)
         // アプリ起動からの学習セッション（Live Update）と二重に表示しない

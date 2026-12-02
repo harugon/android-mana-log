@@ -13,8 +13,11 @@ import com.harugon.manalog.domain.logic.NotificationPlanner
 import com.harugon.manalog.domain.logic.NotificationType
 import com.harugon.manalog.domain.logic.PlannerInput
 import com.harugon.manalog.domain.logic.StatsCalculator
+import com.harugon.manalog.domain.logic.StudyRhythm
+import com.harugon.manalog.domain.logic.StudyRhythmAnalyzer
 import com.harugon.manalog.notification.NotificationHelper
 import com.harugon.manalog.widget.WidgetUpdater
+import com.harugon.manalog.worker.WorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -33,6 +36,7 @@ class SyncUseCase(
     private val cheerService: CheerService,
     private val settingsRepository: com.harugon.manalog.data.prefs.SettingsRepository,
     private val studyTimer: StudyTimerManager,
+    private val workScheduler: WorkScheduler,
 ) {
     suspend fun sync(evaluateNotifications: Boolean = true, snoozeRequestId: String? = null, now: Long = System.currentTimeMillis()) {
         val result = collector.collect(now)
@@ -73,13 +77,18 @@ class SyncUseCase(
         val milestone = NotificationPlanner.MILESTONES.lastOrNull { m ->
             todayStats.achieved && streak.current >= m && streak.longestBeforeToday < m
         }
-        val zoned = Instant.ofEpochMilli(now).atZone(snapshot.settings.zone)
+        val zone = snapshot.settings.zone
+        val zoned = Instant.ofEpochMilli(now).atZone(zone)
+        val config = snapshot.settings.notification
+        // 学習リズム：端末内の学習記録（自動計測・手動記録・タイマー）だけから求める
+        val rhythm = StudyRhythmAnalyzer.analyze(today, zone, snapshot.usage, snapshot.manual)
+        val permission = notificationHelper.hasPermission()
         val input = PlannerInput(
             today = today,
             nowMillis = now,
             minuteOfDay = zoned.hour * 60 + zoned.minute,
-            config = snapshot.settings.notification,
-            notificationPermission = notificationHelper.hasPermission(),
+            config = config,
+            notificationPermission = permission,
             appInForeground = isAppInForeground(),
             todaySeconds = todayStats.totalSeconds,
             goalSeconds = todayStats.progressGoalSeconds,
@@ -89,6 +98,8 @@ class SyncUseCase(
             milestone = milestone,
             todayLog = todayLog,
             snoozeRequestId = snoozeRequestId,
+            usualStartMinute = rhythm.usualStart(today),
+            idleDays = calc.idleDays(),
         )
         val planned = NotificationPlanner.plan(input)
         val growthNotice = growthNotice(snapshot, now)
@@ -118,6 +129,17 @@ class SyncUseCase(
             }
             notificationHelper.show(shown, launch)
         }
+
+        // 次の「いつもの時間」の判定を予約する（通知の表示を終えてから。この処理自身が予約から動いている場合があるため）
+        val usualHandled = todayStats.totalSeconds > 0 ||
+            todayLog.any { it.type == NotificationType.USUAL_TIME } || planned.any { it.type == NotificationType.USUAL_TIME }
+        val usable = StudyRhythm(
+            weekdayStart = NotificationPlanner.usableUsualStart(config, rhythm.weekdayStart),
+            weekendStart = NotificationPlanner.usableUsualStart(config, rhythm.weekendStart),
+            sampleDays = rhythm.sampleDays,
+        )
+        val next = if (permission) StudyRhythmAnalyzer.nextReminderAt(usable, now, zone, todayDone = usualHandled) else null
+        workScheduler.scheduleUsualTime(next, now)
     }
 
     /**
