@@ -57,8 +57,8 @@ class StatsBundle(
         )
     }
 
-    /** 利用を始めた日（これより前は集計の対象外） */
-    val setupDate: LocalDate get() = calc.dateOf(snapshot.settings.setupAt)
+    /** 利用を始めた日（これより前は集計の対象外）。初期設定前は null */
+    val setupDate: LocalDate? get() = snapshot.settings.setupAt?.let(calc::dateOf)
 
     /** 現在時刻（学習タイムゾーン）の「時」。あいさつに使う */
     val hourOfDay: Int get() = Instant.ofEpochMilli(now).atZone(zone).hour

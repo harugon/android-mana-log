@@ -183,7 +183,7 @@ private fun SevenDaysCard(s: StatsBundle) {
     val end = s.calc.today.minusWeeks(weeksAgo.toLong())
     val start = end.minusDays(6)
     val days = s.calc.days(start, end)
-    val canGoBack = start > s.setupDate
+    val canGoBack = s.setupDate?.let { start > it } ?: false
     val title = if (weeksAgo == 0) "過去7日間" else "${weeksAgo}週前の7日間"
     SectionCard(
         title = title,
