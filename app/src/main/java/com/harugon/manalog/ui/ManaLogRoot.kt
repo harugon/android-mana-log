@@ -187,7 +187,7 @@ private fun MainScaffold(
                 composable(Routes.COLLECTION) { CollectionScreen(vm, onBack = { nav.popBackStack() }) }
                 composable(Routes.TIMER) { TimerScreen(vm, onAddSubject = { nav.navigate(Routes.groupEdit(null)) }) }
                 composable(Routes.CALENDAR) { CalendarScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
-                composable(Routes.ANALYTICS) { AnalyticsScreen(vm) }
+                composable(Routes.ANALYTICS) { AnalyticsScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         vm,

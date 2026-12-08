@@ -91,7 +91,13 @@ class AppScreenshotTest {
 
         compose.onNodeWithText("分析").performClick()
         compose.waitUntilText("過去7日間")
+        compose.waitUntilText("今週のふりかえり")
         capture("06_analytics")
+        compose.onNodeWithText("学習の足あと").performScrollTo()
+        capture("52_analytics_heatmap")
+        // 7日間のグラフを1週間さかのぼる
+        compose.onNode(hasContentDescription("前の7日間")).performScrollTo().performClick()
+        compose.waitUntilText("1週前の7日間")
 
         compose.onNodeWithText("設定").performClick()
         compose.waitUntilText("計測状態")

@@ -5,26 +5,16 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harugon.manalog.AppContainer
-import com.harugon.manalog.data.local.CollectionStateEntity
 import com.harugon.manalog.data.prefs.SettingsRepository
 import com.harugon.manalog.ManaLogApp
-import com.harugon.manalog.data.repository.DataSnapshot
-import com.harugon.manalog.domain.logic.GettingStarted
 import com.harugon.manalog.domain.logic.GrowthCalculator
-import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.MinuteWindow
 import com.harugon.manalog.domain.logic.StatsCalculator
-import com.harugon.manalog.domain.logic.StudyRhythm
-import com.harugon.manalog.domain.logic.StudyRhythmAnalyzer
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerConfig
 import com.harugon.manalog.domain.logic.TimerMode
 import com.harugon.manalog.domain.model.AchievementMode
-import com.harugon.manalog.domain.model.CoverageStatus
-import com.harugon.manalog.domain.model.DayStats
 import com.harugon.manalog.domain.model.GrowthCelebration
-import com.harugon.manalog.domain.model.GrowthState
-import com.harugon.manalog.domain.model.StreakSummary
 import com.harugon.manalog.domain.usecase.CsvExporter
 import com.harugon.manalog.domain.usecase.StudyTimerManager
 import com.harugon.manalog.launcher.AppIconVariant
@@ -47,76 +37,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-/** 画面共通の集計結果 */
-class StatsBundle(
-    val snapshot: DataSnapshot,
-    val now: Long,
-    val calc: StatsCalculator,
-    val today: DayStats,
-    val streak: StreakSummary,
-    /** ともしび育成・学習の森（確定区間から算出） */
-    val growth: GrowthState,
-) {
-    val zone get() = snapshot.settings.zone
-    /** 学習グループごとの連続達成日数 */
-    val groupStreaks: Map<Long, Int> by lazy { calc.groupStreaks() }
-    val enabledApps get() = snapshot.apps.filter { it.enabled }
-    fun appName(pkg: String): String = snapshot.apps.firstOrNull { it.packageName == pkg }?.displayName ?: pkg
-
-    /** 学習リズム（いつも勉強を始める時刻）。通知のタイミングに使う */
-    val rhythm: StudyRhythm by lazy { StudyRhythmAnalyzer.analyze(calc.today, zone, snapshot.usage, snapshot.manual) }
-
-    /** 「すべてのグループ」の目標を達成すると今日の達成になる */
-    val allGroupsMode: Boolean
-        get() = today.groups.isNotEmpty() && snapshot.settings.achievementMode == AchievementMode.ALL_GROUPS
-
-    /** 使い始めの「はじめの一歩」をホームに出すか */
-    val guideVisible: Boolean
-        get() = GettingStarted.isVisible(snapshot.settings.setupAt, now, snapshot.settings.guide.dismissed)
-
-    /** 「はじめの一歩」の達成状況 */
-    val guide: GettingStarted.Progress by lazy {
-        GettingStarted.progress(
-            GettingStarted.Input(
-                hasAppsOrGroups = enabledApps.isNotEmpty() || snapshot.groups.isNotEmpty(),
-                hasRecord = snapshot.usage.isNotEmpty() || snapshot.manual.isNotEmpty(),
-                achievedDays = streak.achievedDays,
-                forestVisited = snapshot.settings.guide.forestVisited,
-            ),
-        )
-    }
-
-    /** 翌日以降に適用予定の目標変更（分） */
-    val pendingGoalMinutes: Int?
-        get() {
-            val next = calc.goalFor(calc.today.plusDays(1))
-            return if (next != today.goalSeconds) next / 60 else null
-        }
-}
-
-data class SystemStatus(
-    val usageGranted: Boolean = false,
-    val notificationGranted: Boolean = false,
-    /** Live Update（昇格通知）をユーザーが許可しているか */
-    val promotedAllowed: Boolean = true,
-    /** 勉強タイマーのお知らせを時間ぴったりに出せるか */
-    val exactAlarmAllowed: Boolean = true,
-    val collection: CollectionStateEntity? = null,
-) {
-    val coverageStatus: CoverageStatus
-        get() = collection?.coverageStatus?.let { runCatching { CoverageStatus.valueOf(it) }.getOrNull() } ?: CoverageStatus.NEVER
-}
-
-/** ホームの「ともしび」 */
-data class CheerUi(
-    val message: String,
-    val mood: MascotMood,
-    val aiGenerated: Boolean,
-    /** 今日まだお祝いを再生していない（達成直後） */
-    val shouldCelebrate: Boolean,
-    val date: String,
-)
-
 class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private val repository = container.repository
@@ -133,9 +53,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     val stats: StateFlow<StatsBundle?> = combine(repository.snapshot, ticker, nowOverride) { snap, now, override ->
         val t = maxOf(now, override)
-        val calc = StatsCalculator(snap.toStatsInput(t))
-        val growth = GrowthCalculator.compute(snap.toStatsInput(t))
-        StatsBundle(snap, t, calc, calc.day(calc.today), calc.streak(), growth)
+        val input = snap.toStatsInput(t)
+        val calc = StatsCalculator(input)
+        StatsBundle(snap, t, calc, calc.day(calc.today), calc.streak(), GrowthCalculator.compute(input))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** null の間は読み込み中 */

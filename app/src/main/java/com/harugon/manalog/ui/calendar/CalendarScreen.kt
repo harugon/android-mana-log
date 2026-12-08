@@ -22,6 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,20 +54,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.manalog.domain.logic.StudyWeek
 import com.harugon.manalog.domain.model.DayStats
 import com.harugon.manalog.domain.model.DayStatus
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.common.StatTile
+import com.harugon.manalog.ui.common.dayCellColors
 import com.harugon.manalog.ui.theme.LocalStatusColors
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-
-private val WEEK = listOf(
-    DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
-    DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY,
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,12 +106,12 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
             }
 
             val first = month.atDay(1)
-            val offset = WEEK.indexOf(first.dayOfWeek)
+            val offset = StudyWeek.ORDER.indexOf(first.dayOfWeek)
             val days = s.calc.days(first, month.atEndOfMonth())
 
             SectionCard {
                 Row(Modifier.fillMaxWidth()) {
-                    WEEK.forEach { dow ->
+                    StudyWeek.ORDER.forEach { dow ->
                         Text(
                             Format.dayOfWeekShort(dow),
                             modifier = Modifier.weight(1f),
@@ -141,12 +143,21 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
             Legend()
 
             val monthDays = days.filter { it.status != DayStatus.FUTURE }
-            SectionCard(title = "${month.monthValue}月のまとめ") {
-                SummaryRow("学習時間", Format.duration(monthDays.sumOf { it.totalSeconds }))
-                SummaryRow("達成日数", "${monthDays.count { it.achieved }}日")
-                SummaryRow("学習した日", "${monthDays.count { it.totalSeconds > 0 }}日")
+            SectionCard(title = "${month.monthValue}月のまとめ", icon = Icons.Outlined.CalendarMonth) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("学習時間", Format.duration(monthDays.sumOf { it.totalSeconds }), Modifier.weight(1.4f), icon = Icons.Outlined.Schedule, valueStyle = MaterialTheme.typography.titleMedium)
+                    StatTile("達成", "${monthDays.count { it.achieved }}日", Modifier.weight(1f), icon = Icons.Outlined.TaskAlt, valueStyle = MaterialTheme.typography.titleMedium)
+                    StatTile("学習した日", "${monthDays.count { it.totalSeconds > 0 }}日", Modifier.weight(1f), icon = Icons.Outlined.DateRange, valueStyle = MaterialTheme.typography.titleMedium)
+                }
                 val unmeasured = monthDays.count { it.status == DayStatus.UNMEASURED }
-                if (unmeasured > 0) SummaryRow("未計測の日", "${unmeasured}日")
+                if (unmeasured > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "未計測の日が${unmeasured}日あります。学習していた日は、日付をタップして手動で記録できます。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -154,17 +165,9 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
 }
 
 @Composable
-private fun SummaryRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
 private fun DayCell(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
     val c = LocalStatusColors.current
-    val (bg, fg) = cellColors(d)
+    val (bg, fg) = dayCellColors(d)
     val label = buildString {
         append(Format.dateShort(d.date))
         if (isToday) append("、今日")
@@ -199,22 +202,6 @@ private fun DayCell(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
             if (symbol.isNotEmpty()) Text(symbol, style = MaterialTheme.typography.labelLarge, color = fg, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
         }
-    }
-}
-
-@Composable
-private fun cellColors(d: DayStats): Pair<Color, Color> {
-    val c = LocalStatusColors.current
-    val scheme = MaterialTheme.colorScheme
-    return when (d.status) {
-        DayStatus.ACHIEVED -> c.achieved to c.onAchieved
-        DayStatus.PARTIAL -> c.partial to c.onPartial
-        DayStatus.TODAY -> (if (d.totalSeconds > 0) c.partial else scheme.surface) to scheme.onSurface
-        DayStatus.MISSED -> c.missed to c.onMissed
-        DayStatus.REST -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        DayStatus.UNMEASURED -> scheme.surface to scheme.onSurfaceVariant
-        DayStatus.BEFORE_START -> Color.Transparent to scheme.outline
-        DayStatus.FUTURE -> Color.Transparent to scheme.onSurfaceVariant
     }
 }
 
