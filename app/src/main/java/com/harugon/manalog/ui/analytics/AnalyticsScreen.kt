@@ -131,7 +131,7 @@ private fun WeeklyReviewCard(r: WeeklyReview) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile("学習した日", "${r.learningDays}/${r.elapsedDays}日", Modifier.weight(1f), icon = Icons.Outlined.DateRange)
             StatTile("達成", "${r.achievedDays}日", Modifier.weight(1f), icon = Icons.Outlined.TaskAlt)
-            StatTile("1日平均", Format.minutesShort(r.averagePerLearningDay), Modifier.weight(1f), icon = Icons.Outlined.Schedule, caption = "学習した日")
+            StatTile("1日平均", Format.minutesShort(r.averagePerLearningDay), Modifier.weight(1f), icon = Icons.Outlined.Schedule)
         }
         val best = r.bestDay
         if (best != null && r.learningDays > 1) {

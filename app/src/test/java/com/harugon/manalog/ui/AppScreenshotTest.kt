@@ -93,7 +93,7 @@ class AppScreenshotTest {
         compose.waitUntilText("過去7日間")
         compose.waitUntilText("今週のふりかえり")
         capture("06_analytics")
-        compose.onNodeWithText("学習の足あと").performScrollTo()
+        compose.onNodeWithText("＝目標達成").performScrollTo()
         capture("52_analytics_heatmap")
         // 7日間のグラフを1週間さかのぼる
         compose.onNode(hasContentDescription("前の7日間")).performScrollTo().performClick()
@@ -175,6 +175,7 @@ class AppScreenshotTest {
         scenario.recreate()
         compose.onNodeWithText("ホーム").performClick()
         compose.waitUntilText("連続達成")
+        compose.onNodeWithText("今日の学習").performScrollTo()
         capture("09_home_dark")
         compose.onNodeWithText("カレンダー").performClick()
         compose.waitUntilText("凡例")
@@ -192,6 +193,8 @@ class AppScreenshotTest {
         compose.waitUntil(15_000) {
             compose.onAllNodes(hasContentDescription("今日の目標達成", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithText("今日の学習").performScrollTo()
+        compose.waitForIdle()
         capture("15_home_done")
 
         // 勉強タイマー（教科ごと）
