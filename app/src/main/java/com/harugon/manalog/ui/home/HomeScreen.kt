@@ -1,7 +1,6 @@
 package com.harugon.manalog.ui.home
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -22,6 +20,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +45,7 @@ import com.harugon.manalog.ui.SystemStatus
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ManualEntryDialog
 import com.harugon.manalog.ui.common.NoticeCard
+import com.harugon.manalog.ui.common.ScreenLoading
 import com.harugon.manalog.ui.common.rememberHaptics
 import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.forest.GrowthCard
@@ -138,13 +139,23 @@ fun HomeScreen(
     ) { padding ->
         val s = stats
         if (s == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            ScreenLoading(Modifier.padding(padding))
             return@Scaffold
         }
+        val pullState = rememberPullToRefreshState()
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = { refresh() },
             modifier = Modifier.fillMaxSize().padding(padding),
+            state = pullState,
+            // Material 3 Expressive：形が変わりながら回るインジケーター
+            indicator = {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            },
         ) {
             Column(
                 Modifier

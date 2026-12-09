@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -27,11 +28,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,8 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,7 +117,10 @@ fun SectionCard(
     }
 }
 
-/** 色付きの丸に入ったアイコン（見出し・統計の目印） */
+/**
+ * 色付きの形に入ったアイコン（見出し・統計の目印）。
+ * 形は Material 3 Expressive の [MaterialShapes]（クッキー型など）で、ただの丸より表情を持たせる。
+ */
 @Composable
 fun IconBadge(
     icon: ImageVector,
@@ -119,9 +128,31 @@ fun IconBadge(
     size: Dp = 36.dp,
     container: Color = MaterialTheme.colorScheme.primaryContainer,
     content: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    shape: Shape = ExpressiveShapes.badge,
 ) {
-    Box(modifier.size(size).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(shape).background(container), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/**
+ * アプリで使う Material 3 Expressive の形。役割ごとに形を決めておき、画面ごとにばらつかないようにする。
+ */
+object ExpressiveShapes {
+    /** 見出しの目印・達成した日（やわらかいクッキー型） */
+    val badge: Shape
+        @Composable get() = MaterialShapes.Cookie9Sided.toShape()
+
+    /** 連続達成・お祝いなど、元気な場面（ギザギザの太陽型） */
+    val sunny: Shape
+        @Composable get() = MaterialShapes.Sunny.toShape()
+}
+
+/** 画面全体の読み込み中の表示（形が変わりながら回る Material 3 Expressive のインジケーター） */
+@Composable
+fun ScreenLoading(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        LoadingIndicator(Modifier.semantics { contentDescription = "読み込み中" })
     }
 }
 

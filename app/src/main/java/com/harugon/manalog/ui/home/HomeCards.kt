@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -69,6 +71,7 @@ import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.AnimatedCount
 import com.harugon.manalog.ui.common.AppIcon
 import com.harugon.manalog.ui.common.Dot
+import com.harugon.manalog.ui.common.ExpressiveShapes
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ProgressRing
 import com.harugon.manalog.ui.common.SectionCard
@@ -102,7 +105,8 @@ internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
     }
     val goalLabel = if (s.allGroupsMode) "すべてのグループの目標" else "目標 ${Format.duration(today.goalSeconds.toLong())}"
     val desc = "今日の学習 ${Format.duration(today.totalSeconds)}、$goalLabel。$statusText"
-    val shape = MaterialTheme.shapes.extraLarge
+    // 主役のカードは Expressive のいちばん大きな角丸で、ほかのカードより一段やわらかく
+    val shape = MaterialTheme.shapes.extraLargeIncreased
     Column(
         Modifier
             .fillMaxWidth()
@@ -126,13 +130,13 @@ internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
                 modifier = Modifier.size(128.dp),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${(shownProgress * 100).toInt()}%", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("${(shownProgress.coerceIn(0f, 1f) * 100).toInt()}%", style = MaterialTheme.typography.headlineSmallEmphasized)
                     Text(if (today.achieved) "達成" else "目標まで", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.width(20.dp))
             Column(Modifier.weight(1f)) {
-                Text(Format.duration(today.totalSeconds), style = MaterialTheme.typography.headlineLarge)
+                Text(Format.duration(today.totalSeconds), style = MaterialTheme.typography.displaySmallEmphasized)
                 Text(goalLabel, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
                 if (today.achieved) {
@@ -193,7 +197,7 @@ private fun StreakStrip(s: StatsBundle) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(colors.flame.copy(alpha = 0.2f)),
+                Modifier.size(48.dp).clip(ExpressiveShapes.sunny).background(colors.flame.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(painterResource(R.drawable.ic_flame), contentDescription = null, modifier = Modifier.size(28.dp))
@@ -202,7 +206,7 @@ private fun StreakStrip(s: StatsBundle) {
             Column(Modifier.weight(1.2f)) {
                 Text("連続達成", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    AnimatedCount(streak.current, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    AnimatedCount(streak.current, style = MaterialTheme.typography.headlineMediumEmphasized)
                     Text(" 日", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp))
                 }
             }
@@ -251,10 +255,20 @@ internal fun StudyCard(
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else {
-            Button(onClick = { onLaunch(null) }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("学習をはじめる")
+            // 押すと角が締まる Expressive のボタン（少し背の高いサイズで主役の操作だとわかるように）
+            Button(
+                onClick = { onLaunch(null) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight),
+                shapes = ButtonDefaults.shapes(),
+                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+            ) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
+                )
+                Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(ButtonDefaults.MediumContainerHeight)))
+                Text("学習をはじめる", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
             }
             Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -353,15 +367,17 @@ private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
             fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
         )
         Spacer(Modifier.height(4.dp))
+        // 達成した日はクッキー型にして、色だけでなく形でも達成がわかるようにする
+        val cellShape = if (d.achieved) ExpressiveShapes.badge else CircleShape
         Box(
             Modifier
                 .size(38.dp)
-                .clip(CircleShape)
+                .clip(cellShape)
                 .background(bg)
                 .border(
                     width = if (isToday) 2.dp else 1.dp,
                     color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    shape = CircleShape,
+                    shape = cellShape,
                 ),
             contentAlignment = Alignment.Center,
         ) {

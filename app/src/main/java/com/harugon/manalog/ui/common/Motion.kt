@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,12 +39,19 @@ fun rememberReducedMotion(): Boolean {
     }
 }
 
-/** 進捗バー・リングが伸びるときの動き */
-val ProgressAnimationSpec: AnimationSpec<Float> = tween(durationMillis = 800, easing = FastOutSlowInEasing)
-
-/** 進捗（0〜1）をなめらかに動かす。アニメーションを削除している場合はすぐに反映する */
+/**
+ * 進捗バー・リングが伸びるときの動き。
+ * Material 3 Expressive のモーション（ゆっくりめの空間スプリング）を使い、少しだけ弾んで止まる。
+ */
 @Composable
-fun animateProgress(target: Float, animationSpec: AnimationSpec<Float> = ProgressAnimationSpec, label: String = "progress"): State<Float> {
+fun progressAnimationSpec(): AnimationSpec<Float> = MaterialTheme.motionScheme.slowSpatialSpec()
+
+/**
+ * 進捗（0〜1）をなめらかに動かす。アニメーションを削除している場合はすぐに反映する。
+ * スプリングで弾む途中は 0〜1 をわずかに超えることがあるので、表示に使う側で必要なら丸める。
+ */
+@Composable
+fun animateProgress(target: Float, animationSpec: AnimationSpec<Float> = progressAnimationSpec(), label: String = "progress"): State<Float> {
     val reduced = rememberReducedMotion()
     return animateFloatAsState(target.coerceIn(0f, 1f), if (reduced) snap() else animationSpec, label = label)
 }

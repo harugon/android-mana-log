@@ -1,7 +1,6 @@
 package com.harugon.manalog.ui.forest
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -53,6 +51,7 @@ import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.domain.model.UnlockCondition
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.Format
+import com.harugon.manalog.ui.common.ScreenLoading
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.theme.LocalStatusColors
@@ -93,7 +92,7 @@ fun ForestScreen(vm: MainViewModel, onBack: () -> Unit, onOpenCollection: () -> 
     ) { padding ->
         val s = stats
         if (s == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            ScreenLoading(Modifier.padding(padding))
             return@Scaffold
         }
         val g = s.growth

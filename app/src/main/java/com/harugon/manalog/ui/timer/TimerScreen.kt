@@ -4,21 +4,22 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -37,9 +38,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -53,6 +54,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -70,7 +73,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -93,6 +95,7 @@ import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.ConfirmDialog
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ProgressRing
+import com.harugon.manalog.ui.common.ScreenLoading
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.rememberHaptics
 import com.harugon.manalog.ui.common.rememberNow
@@ -119,7 +122,7 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
     val system by vm.systemStatus.collectAsStateWithLifecycle()
     val s = stats
     if (s == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        ScreenLoading()
         return
     }
     val prefs = s.snapshot.settings.timer
@@ -329,35 +332,47 @@ private val modeItems = listOf(
     ModeItem(TimerMode.STOPWATCH, "ストップウォッチ", Icons.Outlined.Timer, "止めるまで計る"),
 )
 
+/**
+ * 計り方の選択。Material 3 Expressive の「つながったボタングループ」で、
+ * 選んでいるものは丸く、押した瞬間は角が締まって、触れた手ごたえが形でも伝わる。
+ */
 @Composable
 private fun ModeSelector(selected: TimerMode, onSelect: (TimerMode) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        modeItems.forEach { item ->
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        modeItems.forEachIndexed { index, item ->
             val isSel = item.mode == selected
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            ToggleButton(
+                checked = isSel,
+                onCheckedChange = { onSelect(item.mode) },
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
-                    .then(if (isSel) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
-                    .selectable(selected = isSel, role = Role.RadioButton) { onSelect(item.mode) }
-                    .padding(vertical = 10.dp, horizontal = 4.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = "${item.label}、${item.description}" },
+                    .heightIn(min = 64.dp)
+                    .semantics { contentDescription = "${item.label}、${item.description}" },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    modeItems.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                    checkedContainerColor = MaterialTheme.colorScheme.primary,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                elevation = null,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
-                Icon(
-                    item.icon,
-                    contentDescription = null,
-                    tint = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    item.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1,
-                    color = if (isSel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(item.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        item.label,
+                        style = if (isSel) MaterialTheme.typography.labelMediumEmphasized else MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -489,7 +504,7 @@ private fun TimerDial(
                 clock,
                 fontSize = if (clock.length > 5) 50.sp else 60.sp,
                 fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.displayLargeEmphasized.copy(fontFeatureSettings = "tnum"),
             )
             if (sub != null) {
                 Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -498,6 +513,9 @@ private fun TimerDial(
     }
 }
 
+/**
+ * 開始・一時停止・終了のボタン。Material 3 Expressive の大きめのボタンで、押すと角が締まる。
+ */
 @Composable
 private fun Controls(
     state: StudyTimerState?,
@@ -507,39 +525,46 @@ private fun Controls(
     onSkipBreak: () -> Unit,
     onFinish: () -> Unit,
 ) {
-    val big = Modifier.height(56.dp)
+    val height = ButtonDefaults.MediumContainerHeight
+    val big = Modifier.heightIn(min = height)
+    val shapes = ButtonDefaults.shapesFor(height)
+    val padding = ButtonDefaults.contentPaddingFor(height)
+    val textStyle = ButtonDefaults.textStyleFor(height)
+    val iconSize = Modifier.size(ButtonDefaults.iconSizeFor(height))
+    val iconGap = Modifier.width(ButtonDefaults.iconSpacingFor(height))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
-            state == null -> Button(onClick = onStart, modifier = big.width(220.dp)) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("スタート", style = MaterialTheme.typography.titleMedium)
+            state == null -> Button(onClick = onStart, modifier = big.width(220.dp), shapes = shapes, contentPadding = padding) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = iconSize)
+                Spacer(iconGap)
+                Text("スタート", style = textStyle)
             }
-            state.completed -> Button(onClick = onFinish, modifier = big.width(220.dp)) {
-                Text("記録する", style = MaterialTheme.typography.titleMedium)
+            state.completed -> Button(onClick = onFinish, modifier = big.width(220.dp), shapes = shapes, contentPadding = padding) {
+                Text("記録する", style = textStyle)
             }
             else -> {
                 when {
-                    state.isRunning && state.phase == TimerPhase.BREAK -> FilledTonalButton(onClick = onSkipBreak, modifier = big) {
-                        Icon(Icons.Filled.SkipNext, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("休憩をスキップ")
+                    state.isRunning && state.phase == TimerPhase.BREAK ->
+                        FilledTonalButton(onClick = onSkipBreak, modifier = big, shapes = shapes, contentPadding = padding) {
+                            Icon(Icons.Filled.SkipNext, contentDescription = null, modifier = iconSize)
+                            Spacer(iconGap)
+                            Text("休憩をスキップ", style = textStyle)
+                        }
+                    state.isRunning -> FilledTonalButton(onClick = onPause, modifier = big, shapes = shapes, contentPadding = padding) {
+                        Icon(Icons.Filled.Pause, contentDescription = null, modifier = iconSize)
+                        Spacer(iconGap)
+                        Text("一時停止", style = textStyle)
                     }
-                    state.isRunning -> FilledTonalButton(onClick = onPause, modifier = big) {
-                        Icon(Icons.Filled.Pause, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("一時停止")
-                    }
-                    else -> Button(onClick = onResume, modifier = big) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (state.isWaitingFocus && state.round > 0) "次の集中をはじめる" else "再開")
+                    else -> Button(onClick = onResume, modifier = big, shapes = shapes, contentPadding = padding) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = iconSize)
+                        Spacer(iconGap)
+                        Text(if (state.isWaitingFocus && state.round > 0) "次の集中をはじめる" else "再開", style = textStyle)
                     }
                 }
-                OutlinedButton(onClick = onFinish, modifier = big) {
-                    Icon(Icons.Filled.Stop, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("終了")
+                OutlinedButton(onClick = onFinish, modifier = big, shapes = shapes, contentPadding = padding) {
+                    Icon(Icons.Filled.Stop, contentDescription = null, modifier = iconSize)
+                    Spacer(iconGap)
+                    Text("終了", style = textStyle)
                 }
             }
         }
