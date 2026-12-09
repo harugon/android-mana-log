@@ -2,7 +2,6 @@ package com.harugon.manalog.ui.forest
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +46,7 @@ import com.harugon.manalog.domain.logic.GrowthTable
 import com.harugon.manalog.domain.model.ForestItem
 import com.harugon.manalog.domain.model.ItemCategory
 import com.harugon.manalog.ui.MainViewModel
+import com.harugon.manalog.ui.common.ScreenLoading
 
 /** アイテム図鑑（仕様 8.3）。未解放はシルエットと解放条件を表示する */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +64,7 @@ fun CollectionScreen(vm: MainViewModel, onBack: () -> Unit) {
     ) { padding ->
         val s = stats
         if (s == null) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            ScreenLoading(Modifier.padding(padding))
             return@Scaffold
         }
         val g = s.growth

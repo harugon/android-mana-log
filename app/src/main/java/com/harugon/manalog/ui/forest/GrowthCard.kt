@@ -20,14 +20,12 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +35,7 @@ import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.common.WavyProgressBar
 import com.harugon.manalog.ui.common.animateProgress
 import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.theme.LocalStatusColors
@@ -76,18 +75,15 @@ fun GrowthCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = summary }) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("Lv.${growth.level.level}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = LocalStatusColors.current.flame)
+                    Text("Lv.${growth.level.level}", style = MaterialTheme.typography.titleLargeEmphasized, color = LocalStatusColors.current.flame)
                     Spacer(Modifier.width(6.dp))
                     Text(growth.level.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
+                WavyProgressBar(
                     progress = { expProgress },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
                     color = LocalStatusColors.current.flame,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round,
-                    drawStopIndicator = {},
+                    animate = animate,
                 )
                 Spacer(Modifier.height(4.dp))
                 Row {

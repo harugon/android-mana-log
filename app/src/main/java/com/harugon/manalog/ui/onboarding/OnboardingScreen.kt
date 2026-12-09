@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -68,6 +67,8 @@ import com.harugon.manalog.domain.logic.NotificationConfig
 import com.harugon.manalog.ui.apps.AppSelectList
 import com.harugon.manalog.ui.apps.AppSelectViewModel
 import com.harugon.manalog.ui.common.Format
+import com.harugon.manalog.ui.common.WavyProgressBar
+import com.harugon.manalog.ui.common.animateProgress
 import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.settings.GoalPicker
@@ -115,11 +116,9 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
-        LinearProgressIndicator(
-            progress = { (step + 1f) / STEPS },
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            drawStopIndicator = {},
-        )
+        // ステップが進むと、波打つバーがバネのように伸びる（Material 3 Expressive）
+        val stepProgress by animateProgress((step + 1f) / STEPS, label = "onboardingStep")
+        WavyProgressBar(progress = { stepProgress }, modifier = Modifier.padding(16.dp))
         Text(
             "ステップ ${step + 1} / $STEPS",
             style = MaterialTheme.typography.labelMedium,

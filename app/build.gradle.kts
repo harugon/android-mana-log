@@ -1,8 +1,9 @@
 import java.util.Properties
 
+// Kotlin は AGP 9 の内蔵 Kotlin（built-in Kotlin）を使う。
+// KGP のバージョンは Compose コンパイラープラグイン（libs.versions.toml の kotlin）に揃う
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
@@ -20,7 +21,12 @@ val ciVersionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.harugon.manalog"
-    compileSdk = 37
+    // Compose 1.13 以降は Android 17 のマイナー SDK（37.1）でのコンパイルが必要
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.harugon.manalog.app"
@@ -83,6 +89,8 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // Material 3 Expressive（形・動き・波形プログレスなど）の API をアプリ全体で使う
+        optIn.add("androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
     }
 }
 

@@ -2,7 +2,9 @@ package com.harugon.manalog.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -138,6 +140,9 @@ val LocalStatusColors = staticCompositionLocalOf { LightStatus }
 /**
  * 文字の強弱。数字（学習時間・連続日数）や見出しは太めにして、ひと目で読み取れるようにする。
  * 本文は標準のまま（日本語の読みやすさを優先）。
+ *
+ * Material 3 Expressive の「強調（Emphasized）」スタイルは、通常よりさらに一段太くして、
+ * 主役の数字（今日の学習時間・タイマーの時計など）に使う。
  */
 private val ManaTypography: Typography = Typography().run {
     copy(
@@ -150,16 +155,31 @@ private val ManaTypography: Typography = Typography().run {
         titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold),
         titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
         labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        displayLargeEmphasized = displayLargeEmphasized.copy(fontWeight = FontWeight.ExtraBold),
+        displayMediumEmphasized = displayMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
+        displaySmallEmphasized = displaySmallEmphasized.copy(fontWeight = FontWeight.ExtraBold),
+        headlineLargeEmphasized = headlineLargeEmphasized.copy(fontWeight = FontWeight.ExtraBold),
+        headlineMediumEmphasized = headlineMediumEmphasized.copy(fontWeight = FontWeight.ExtraBold),
+        headlineSmallEmphasized = headlineSmallEmphasized.copy(fontWeight = FontWeight.Bold),
+        titleLargeEmphasized = titleLargeEmphasized.copy(fontWeight = FontWeight.Bold),
+        titleMediumEmphasized = titleMediumEmphasized.copy(fontWeight = FontWeight.Bold),
+        labelLargeEmphasized = labelLargeEmphasized.copy(fontWeight = FontWeight.Bold),
     )
 }
 
-/** 角丸はやや大きめにして、やわらかい印象にする */
+/**
+ * 角丸は Material 3 Expressive の段階（大きめ〜特大）まで使い、やわらかく弾むような印象にする。
+ * 主役のカードは [Shapes.extraLargeIncreased]、全面のシートなどは [Shapes.extraExtraLarge]。
+ */
 private val ManaShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp),
+    largeIncreased = RoundedCornerShape(28.dp),
+    extraLargeIncreased = RoundedCornerShape(36.dp),
+    extraExtraLarge = RoundedCornerShape(48.dp),
 )
 
 /** ブランドのグラデーション（ホームの「今日の学習」など、主役のカードの背景） */
@@ -175,8 +195,10 @@ fun heroBrush(): Brush {
 fun ManaLogTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val status = if (darkTheme) DarkStatus else LightStatus
     androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides status) {
-        MaterialTheme(
+        // Material 3 Expressive：バネのように弾む動き（MotionScheme.expressive）と、表情のある形を使う
+        MaterialExpressiveTheme(
             colorScheme = if (darkTheme) DarkColors else LightColors,
+            motionScheme = MotionScheme.expressive(),
             typography = ManaTypography,
             shapes = ManaShapes,
             content = content,

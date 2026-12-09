@@ -18,7 +18,6 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -37,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.harugon.manalog.domain.logic.GettingStarted
 import com.harugon.manalog.domain.logic.GettingStarted.Step
 import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.common.WavyProgressBar
 import com.harugon.manalog.ui.common.animateProgress
 
 /**
@@ -70,13 +69,7 @@ internal fun GettingStartedCard(
             IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "はじめの一歩を閉じる") }
         }
         Spacer(Modifier.height(8.dp))
-        LinearProgressIndicator(
-            progress = { ratio },
-            modifier = Modifier.fillMaxWidth().height(8.dp),
-            strokeCap = StrokeCap.Round,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            drawStopIndicator = {},
-        )
+        WavyProgressBar(progress = { ratio })
         Spacer(Modifier.height(8.dp))
         val next = progress.next
         Step.entries.forEach { step ->

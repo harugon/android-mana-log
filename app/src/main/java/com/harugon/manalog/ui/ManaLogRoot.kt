@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -146,26 +147,28 @@ private fun MainScaffold(
         onRouteConsumed()
     }
 
-    // 画面幅に応じて下部ナビゲーションバー／ナビゲーションレールを切り替える（大画面対応）
+    // 画面幅に応じてナビゲーションを切り替える（大画面対応）。
+    // Material 3 Expressive の種類（スマホ：背の低い ShortNavigationBar、タブレット：WideNavigationRail）を使う
     val showNav = topLevels.any { it.route == currentRoute }
-    val layoutType = if (showNav) {
-        NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
+    val navType = if (showNav) {
+        NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfo())
     } else {
         NavigationSuiteType.None
     }
     NavigationSuiteScaffold(
-        navigationSuiteItems = {
+        navigationItems = {
             topLevels.forEach { item ->
                 val selected = currentRoute == item.route
-                item(
+                NavigationSuiteItem(
                     selected = selected,
                     onClick = { nav.navigateTopLevel(item.route) },
                     icon = { Icon(if (selected) item.selected else item.unselected, contentDescription = null) },
                     label = { Text(item.label) },
+                    navigationSuiteType = navType,
                 )
             }
         },
-        layoutType = layoutType,
+        navigationSuiteType = navType,
         containerColor = MaterialTheme.colorScheme.background,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
