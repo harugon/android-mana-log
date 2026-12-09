@@ -3,21 +3,15 @@ package com.harugon.manalog.ui.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -26,7 +20,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -43,12 +36,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.manalog.domain.logic.Greeting
 import com.harugon.manalog.domain.model.CoverageStatus
 import com.harugon.manalog.ui.CheerUi
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.SystemStatus
+import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ManualEntryDialog
+import com.harugon.manalog.ui.common.NoticeCard
 import com.harugon.manalog.ui.common.rememberHaptics
 import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.forest.GrowthCard
@@ -124,7 +120,7 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("まなログ", fontWeight = FontWeight.Bold) },
+                title = { HomeTitle(stats) },
                 actions = {
                     IconButton(onClick = { refresh() }, enabled = !syncing) {
                         Icon(Icons.Outlined.Sync, contentDescription = "記録を更新")
@@ -175,6 +171,8 @@ fun HomeScreen(
                         onDismiss = vm::dismissGuide,
                     )
                 }
+                // 今日の状況（進み具合・連続達成）をいちばん目立つ位置に
+                TodayHeroCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
                 cheer?.let { c ->
                     MascotSection(
                         s, c, vm, celebrateKey,
@@ -185,8 +183,6 @@ fun HomeScreen(
                         onOpenForest = onOpenForest,
                     )
                 }
-                StreakCard(s)
-                TodayCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
                 if (s.today.groups.isNotEmpty()) GroupsCard(s, onOpenGroups)
                 StudyCard(
                     s,
@@ -270,6 +266,21 @@ private fun MascotSection(
     }
 }
 
+/** 見出し：アプリ名と、時間帯のあいさつ・今日の日付 */
+@Composable
+private fun HomeTitle(s: StatsBundle?) {
+    Column {
+        Text("まなログ", fontWeight = FontWeight.Bold)
+        if (s != null) {
+            Text(
+                "${Greeting.of(s.hourOfDay)}・${Format.dateLong(s.calc.today)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 private fun StatusBanners(
     s: StatsBundle,
@@ -279,7 +290,7 @@ private fun StatusBanners(
     onOpenApps: () -> Unit,
 ) {
     if (!system.usageGranted) {
-        Banner(
+        NoticeCard(
             title = "自動計測が停止しています",
             text = "使用状況へのアクセスが許可されていないため、学習時間を自動で記録できません。この間は「未計測」として扱い、未学習の通知は送りません。手動記録は利用できます。",
             action = "許可する",
@@ -287,42 +298,17 @@ private fun StatusBanners(
             warning = true,
         )
     } else if (s.enabledApps.isEmpty() && showRegisterHint) {
-        Banner(
+        NoticeCard(
             title = "学習アプリを登録しましょう",
             text = "登録したアプリの利用時間が自動で記録されます。",
             action = "アプリを選ぶ",
             onAction = onOpenApps,
-            warning = false,
         )
     } else if (system.coverageStatus == CoverageStatus.ERROR) {
-        Banner(
+        NoticeCard(
             title = "記録を取得できませんでした",
             text = "時間をおいて自動で再試行します。取得できなかった時間は未計測として扱います。",
-            action = null,
-            onAction = {},
             warning = true,
         )
-    }
-}
-
-@Composable
-private fun Banner(title: String, text: String, action: String?, onAction: () -> Unit, warning: Boolean) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (warning) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-        ),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (warning) Icons.Outlined.WarningAmber else Icons.Outlined.Info, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall)
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium)
-            if (action != null) {
-                TextButton(onClick = onAction, modifier = Modifier.align(Alignment.End)) { Text(action) }
-            }
-        }
     }
 }

@@ -86,8 +86,9 @@ class StudyTimerManager(
         if (record && segments.isNotEmpty()) {
             repository.saveTimerSessions(segments, stopped.groupId, memo, now)
         }
-        settingsRepository.saveTimer(null)
+        // 先に通知を消してから状態を消す（「タイマーなし」になった時点で、動作中の通知が残らないように）
         notifier.cancelAll()
+        settingsRepository.saveTimer(null)
         FinishResult(
             recordedSeconds = if (record) segments.sumOf { it.durationMillis } / 1000 else 0,
             groupId = stopped.groupId,

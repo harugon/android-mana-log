@@ -1,13 +1,19 @@
 package com.harugon.manalog.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 
 val BrandGreen = Color(0xFF27865D)
 val BrandOrange = Color(0xFFF6A23D)
@@ -87,7 +93,21 @@ data class StatusColors(
     val onMissed: Color,
     val unmeasuredStripe: Color,
     val flame: Color,
-)
+    /** 目標を大きく超えた日（学習の足あとの最も濃いマス） */
+    val achievedStrong: Color,
+) {
+    /**
+     * 学習の足あとの濃さ（0〜4）に対応する色。
+     * 0 は「学習なし」、1〜2 は未達、3〜4 は達成（4 は目標の2倍以上）。
+     */
+    fun heat(level: Int, empty: Color): Color = when (level) {
+        0 -> empty
+        1 -> partial.copy(alpha = 0.55f)
+        2 -> partial
+        3 -> achieved
+        else -> achievedStrong
+    }
+}
 
 private val LightStatus = StatusColors(
     achieved = BrandGreen,
@@ -98,6 +118,7 @@ private val LightStatus = StatusColors(
     onMissed = Color(0xFF3F4742),
     unmeasuredStripe = Color(0xFFB5BDB8),
     flame = BrandOrange,
+    achievedStrong = Color(0xFF0F5C3A),
 )
 
 private val DarkStatus = StatusColors(
@@ -109,14 +130,56 @@ private val DarkStatus = StatusColors(
     onMissed = Color(0xFFC6CEC8),
     unmeasuredStripe = Color(0xFF59625C),
     flame = BrandOrange,
+    achievedStrong = Color(0xFF7FDBAA),
 )
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }
+
+/**
+ * 文字の強弱。数字（学習時間・連続日数）や見出しは太めにして、ひと目で読み取れるようにする。
+ * 本文は標準のまま（日本語の読みやすさを優先）。
+ */
+private val ManaTypography: Typography = Typography().run {
+    copy(
+        displayLarge = displayLarge.copy(fontWeight = FontWeight.Bold),
+        displayMedium = displayMedium.copy(fontWeight = FontWeight.Bold),
+        displaySmall = displaySmall.copy(fontWeight = FontWeight.Bold),
+        headlineLarge = headlineLarge.copy(fontWeight = FontWeight.Bold),
+        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.Bold),
+        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold),
+    )
+}
+
+/** 角丸はやや大きめにして、やわらかい印象にする */
+private val ManaShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+/** ブランドのグラデーション（ホームの「今日の学習」など、主役のカードの背景） */
+@Composable
+fun heroBrush(): Brush {
+    val scheme = MaterialTheme.colorScheme
+    return Brush.linearGradient(
+        listOf(scheme.primaryContainer.copy(alpha = 0.85f), scheme.surfaceContainerLow, scheme.tertiaryContainer.copy(alpha = 0.55f)),
+    )
+}
 
 @Composable
 fun ManaLogTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val status = if (darkTheme) DarkStatus else LightStatus
     androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides status) {
-        MaterialTheme(colorScheme = if (darkTheme) DarkColors else LightColors, content = content)
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            typography = ManaTypography,
+            shapes = ManaShapes,
+            content = content,
+        )
     }
 }

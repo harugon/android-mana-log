@@ -26,7 +26,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AssistChip
@@ -56,55 +61,153 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.harugon.manalog.R
 import com.harugon.manalog.domain.logic.StudyTimer
+import com.harugon.manalog.domain.logic.StudyWeek
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerPhase
 import com.harugon.manalog.domain.model.DayStats
-import com.harugon.manalog.domain.model.DayStatus
 import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.AnimatedCount
 import com.harugon.manalog.ui.common.AppIcon
+import com.harugon.manalog.ui.common.Dot
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ProgressRing
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.animateProgress
+import com.harugon.manalog.ui.common.dayCellColors
 import com.harugon.manalog.ui.common.rememberNow
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.groups.GoalProgressRow
 import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.theme.LocalStatusColors
-import java.time.DayOfWeek
+import com.harugon.manalog.ui.theme.heroBrush
 import java.time.LocalDate
-import java.time.temporal.TemporalAdjusters
 
 /** ホームの「まずは少しだけ」で選べるタイマーの時間（分） */
 internal val QUICK_START_MINUTES = listOf(5, 10, 25)
 
+/**
+ * ホームの主役。「今日の学習」（進捗リング・時間・目標）と「連続達成」をひとつにまとめ、
+ * 開いてすぐに今日の状況がわかるようにする。タップで今日の内訳へ。
+ */
 @Composable
-internal fun StreakCard(s: StatsBundle) {
-    val colors = LocalStatusColors.current
+internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
+    val today = s.today
+    val scheme = MaterialTheme.colorScheme
+    val progress = if (today.achieved) 1f else (today.totalSeconds.toFloat() / today.progressGoalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val shownProgress by animateProgress(progress, label = "today")
+    val statusText = when {
+        today.achieved -> "今日の目標達成！おめでとう！"
+        today.totalSeconds > 0 -> "あと${Format.duration(today.remainingSeconds)}で目標達成"
+        else -> "今日も、少しだけ前へ。"
+    }
+    val goalLabel = if (s.allGroupsMode) "すべてのグループの目標" else "目標 ${Format.duration(today.goalSeconds.toLong())}"
+    val desc = "今日の学習 ${Format.duration(today.totalSeconds)}、$goalLabel。$statusText"
+    val shape = MaterialTheme.shapes.extraLarge
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(heroBrush())
+            .clickable(onClickLabel = "今日の内訳を表示", onClick = onOpenDetail)
+            .padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("今日の学習", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+            Text("内訳", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics { contentDescription = desc }) {
+            ProgressRing(
+                progress = progress,
+                color = if (today.achieved) scheme.primary else LocalStatusColors.current.flame,
+                trackColor = scheme.surface.copy(alpha = 0.75f),
+                strokeWidth = 14.dp,
+                modifier = Modifier.size(128.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${(shownProgress * 100).toInt()}%", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(if (today.achieved) "達成" else "目標まで", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                }
+            }
+            Spacer(Modifier.width(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text(Format.duration(today.totalSeconds), style = MaterialTheme.typography.headlineLarge)
+                Text(goalLabel, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                if (today.achieved) {
+                    Row(
+                        Modifier.clip(CircleShape).background(scheme.primary).padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("目標達成！", style = MaterialTheme.typography.labelLarge, color = scheme.onPrimary)
+                    }
+                } else {
+                    Text(statusText, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        if (today.hasProvisional) {
+            Spacer(Modifier.height(8.dp))
+            Text("計測中の区間を含む暫定値です", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+        if (!today.measured) {
+            Spacer(Modifier.height(4.dp))
+            Text("今日は一部の時間を計測できていません（未計測）。", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+        if (today.apps.isNotEmpty() || today.manualSeconds > 0) {
+            Spacer(Modifier.height(12.dp))
+            today.apps.take(3).forEach { a -> BreakdownLine(s.appName(a.packageName), a.seconds) }
+            if (today.manualSeconds > 0) BreakdownLine("手動記録・タイマー", today.manualSeconds)
+        }
+        Spacer(Modifier.height(16.dp))
+        StreakStrip(s)
+    }
+}
+
+@Composable
+private fun BreakdownLine(name: String, seconds: Long) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Dot(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), size = 6.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        Text(Format.duration(seconds), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** 連続達成・最長記録・累計達成を横に並べた帯（ヒーローカードの下段） */
+@Composable
+private fun StreakStrip(s: StatsBundle) {
     val streak = s.streak
-    val label = "連続達成 ${streak.current}日。最長記録 ${streak.longest}日。"
-    SectionCard(Modifier.semantics(mergeDescendants = true) { contentDescription = label }) {
+    val colors = LocalStatusColors.current
+    val label = "連続達成 ${streak.current}日。最長記録 ${streak.longest}日。累計達成 ${streak.achievedDays}日。"
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) { contentDescription = label },
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(64.dp).clip(CircleShape).background(colors.flame.copy(alpha = 0.18f)),
+                Modifier.size(44.dp).clip(CircleShape).background(colors.flame.copy(alpha = 0.2f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Image(painterResource(R.drawable.ic_flame), contentDescription = null, modifier = Modifier.size(40.dp))
+                Image(painterResource(R.drawable.ic_flame), contentDescription = null, modifier = Modifier.size(28.dp))
             }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text("連続達成", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1.2f)) {
+                Text("連続達成", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    AnimatedCount(streak.current, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    Text(" 日", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 6.dp))
+                    AnimatedCount(streak.current, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(" 日", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp))
                 }
-                Text(
-                    "最長 ${streak.longest}日・累計達成 ${streak.achievedDays}日",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
+            StripStat("最長記録", "${streak.longest}日", Modifier.weight(1f))
+            StripStat("累計達成", "${streak.achievedDays}日", Modifier.weight(1f))
         }
         val note = when {
             streak.hasPendingDay -> "未計測の日があるため、連続記録は確認待ちです。学習していた場合は手動で記録すると反映されます。"
@@ -120,69 +223,10 @@ internal fun StreakCard(s: StatsBundle) {
 }
 
 @Composable
-internal fun TodayCard(s: StatsBundle, onOpenDetail: () -> Unit) {
-    val today = s.today
-    val progress = if (today.achieved) 1f else (today.totalSeconds.toFloat() / today.progressGoalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val shownProgress by animateProgress(progress, label = "today")
-    val statusText = when {
-        today.achieved -> "今日の目標達成！おめでとう！"
-        today.totalSeconds > 0 -> "あと${Format.duration(today.remainingSeconds)}で目標達成"
-        else -> "今日も、少しだけ前へ。"
-    }
-    val goalLabel = if (s.allGroupsMode) "すべてのグループの目標" else "目標 ${Format.duration(today.goalSeconds.toLong())}"
-    val desc = "今日の学習 ${Format.duration(today.totalSeconds)}、$goalLabel。$statusText"
-    SectionCard(
-        Modifier.clickable(onClickLabel = "今日の内訳を表示", onClick = onOpenDetail),
-        title = "今日の学習",
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics { contentDescription = desc }) {
-            ProgressRing(
-                progress = progress,
-                color = if (today.achieved) MaterialTheme.colorScheme.primary else LocalStatusColors.current.flame,
-                modifier = Modifier.size(120.dp),
-            ) {
-                Text("${(shownProgress * 100).toInt()}%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(20.dp))
-            Column(Modifier.weight(1f)) {
-                Text(Format.duration(today.totalSeconds), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(goalLabel, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (today.achieved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    fontWeight = if (today.achieved) FontWeight.Bold else FontWeight.Normal,
-                )
-            }
-        }
-        if (today.hasProvisional) {
-            Spacer(Modifier.height(8.dp))
-            Text("計測中の区間を含む暫定値です", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (!today.measured) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "今日は一部の時間を計測できていません（未計測）。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (today.apps.isNotEmpty() || today.manualSeconds > 0) {
-            Spacer(Modifier.height(12.dp))
-            today.apps.take(3).forEach { a ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    Text(s.appName(a.packageName), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(Format.duration(a.seconds))
-                }
-            }
-            if (today.manualSeconds > 0) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    Text("手動記録・タイマー", modifier = Modifier.weight(1f))
-                    Text(Format.duration(today.manualSeconds))
-                }
-            }
-        }
+private fun StripStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -200,7 +244,7 @@ internal fun StudyCard(
     onOpenTimer: () -> Unit,
     onQuickStart: (Int) -> Unit,
 ) {
-    SectionCard(title = "学習をはじめよう") {
+    SectionCard(title = "学習をはじめよう", icon = Icons.Outlined.RocketLaunch) {
         if (s.enabledApps.isEmpty()) {
             Text(
                 "紙の教材で勉強するときは、勉強タイマーで教科ごとに記録できます。学習アプリを登録すると利用時間も自動で記録されます。",
@@ -271,10 +315,10 @@ internal fun StudyCard(
 
 @Composable
 internal fun WeekCard(s: StatsBundle, onOpenDay: (LocalDate) -> Unit) {
-    val weekStart = s.calc.today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+    val weekStart = StudyWeek.startOf(s.calc.today)
     val days = s.calc.days(weekStart, weekStart.plusDays(6))
     val total = days.sumOf { it.totalSeconds }
-    SectionCard(title = "今週の記録") {
+    SectionCard(title = "今週の記録", icon = Icons.Outlined.DateRange) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             days.forEach { d -> WeekDay(d, isToday = d.date == s.calc.today, onClick = { onOpenDay(d.date) }) }
         }
@@ -292,15 +336,7 @@ internal fun WeekCard(s: StatsBundle, onOpenDay: (LocalDate) -> Unit) {
 
 @Composable
 private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
-    val c = LocalStatusColors.current
-    val (bg, fg) = when (d.status) {
-        DayStatus.ACHIEVED -> c.achieved to c.onAchieved
-        DayStatus.PARTIAL -> c.partial to c.onPartial
-        DayStatus.TODAY -> (if (d.totalSeconds > 0) c.partial else MaterialTheme.colorScheme.surface) to c.onPartial
-        DayStatus.MISSED, DayStatus.REST -> c.missed to c.onMissed
-        DayStatus.UNMEASURED -> c.missed.copy(alpha = 0.5f) to c.onMissed
-        else -> MaterialTheme.colorScheme.surface to MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val (bg, fg) = dayCellColors(d)
     val label = "${Format.dateShort(d.date)} ${Format.statusLabel(d.status)} ${Format.duration(d.totalSeconds)}"
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -310,14 +346,23 @@ private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
             .padding(2.dp)
             .clearAndSetSemantics { contentDescription = label },
     ) {
-        Text(Format.dayOfWeekShort(d.date.dayOfWeek), style = MaterialTheme.typography.labelSmall)
+        Text(
+            Format.dayOfWeekShort(d.date.dayOfWeek),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+        )
         Spacer(Modifier.height(4.dp))
         Box(
             Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .background(bg)
-                .then(if (isToday) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
+                .border(
+                    width = if (isToday) 2.dp else 1.dp,
+                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    shape = CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -337,7 +382,7 @@ private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
 /** 学習グループごとの今日の進み具合 */
 @Composable
 internal fun GroupsCard(s: StatsBundle, onOpenGroups: () -> Unit) {
-    SectionCard(Modifier.clickable(onClickLabel = "学習グループを開く", onClick = onOpenGroups), title = "学習グループ") {
+    SectionCard(Modifier.clickable(onClickLabel = "学習グループを開く", onClick = onOpenGroups), title = "学習グループ", icon = Icons.Outlined.Category) {
         if (s.allGroupsMode) {
             Text(
                 "すべてのグループの目標を達成すると、今日の達成になります。",

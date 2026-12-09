@@ -1,13 +1,10 @@
 package com.harugon.manalog.ui.analytics
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,13 +13,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingFlat
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,37 +43,41 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.logic.NotificationPlanner
 import com.harugon.manalog.domain.logic.PatternAnalyzer
-import com.harugon.manalog.domain.model.DayStats
-import com.harugon.manalog.domain.model.DayStatus
+import com.harugon.manalog.domain.logic.StudyHeatmap
+import com.harugon.manalog.domain.logic.StudyWeek
+import com.harugon.manalog.domain.logic.WeeklyReview
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.common.StatTile
+import com.harugon.manalog.ui.groups.GroupColors
+import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.theme.LocalStatusColors
-import java.time.DayOfWeek
-import java.time.temporal.TemporalAdjusters
+import java.time.LocalDate
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AnalyticsScreen(vm: MainViewModel) {
+fun AnalyticsScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit = {}) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val s = stats ?: return
     Scaffold(topBar = { TopAppBar(title = { Text("分析") }) }) { padding ->
@@ -72,8 +89,9 @@ fun AnalyticsScreen(vm: MainViewModel) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val last7 = s.calc.days(s.calc.today.minusDays(6), s.calc.today)
-            SectionCard(title = "過去7日間") { WeekBarChart(last7) }
+            WeeklyReviewCard(s.weeklyReview)
+            SevenDaysCard(s)
+            HeatmapCard(s, onOpenDay)
             Totals(s)
             AppBreakdown(s)
             if (s.snapshot.groups.isNotEmpty()) GroupBreakdown(s)
@@ -84,87 +102,147 @@ fun AnalyticsScreen(vm: MainViewModel) {
     }
 }
 
+/** 今週のふりかえり：先週の同じ期間と比べた増減と、今週の学習日・達成日 */
 @Composable
-private fun WeekBarChart(days: List<DayStats>) {
-    val c = LocalStatusColors.current
-    val maxSec = maxOf(days.maxOf { it.totalSeconds }, days.maxOf { it.progressGoalSeconds.toLong() }, 60L)
-    val desc = days.joinToString("、") { "${Format.dateShort(it.date)} ${Format.duration(it.totalSeconds)}" }
-    val goalColor = c.flame
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    Column(Modifier.clearAndSetSemantics { contentDescription = "過去7日間の学習時間。$desc" }) {
-        Row(Modifier.fillMaxWidth().height(160.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            days.forEach { d ->
-                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        if (d.totalSeconds > 0) Format.minutesShort(d.totalSeconds) else "",
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                    )
-                    Canvas(Modifier.fillMaxWidth().weight(1f)) {
-                        val h = size.height
-                        drawRoundRect(track, size = Size(size.width, h), cornerRadius = CornerRadius(8f, 8f), alpha = 0.4f)
-                        val barH = h * (d.totalSeconds.toFloat() / maxSec)
-                        val color = if (d.status == DayStatus.ACHIEVED) c.achieved else c.partial
-                        drawRoundRect(color, topLeft = Offset(0f, h - barH), size = Size(size.width, barH), cornerRadius = CornerRadius(8f, 8f))
-                        val goalY = h - h * (d.progressGoalSeconds.toFloat() / maxSec)
-                        drawLine(
-                            goalColor, Offset(0f, goalY), Offset(size.width, goalY), strokeWidth = 2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                        )
-                    }
-                    Text(Format.dayOfWeekShort(d.date.dayOfWeek), style = MaterialTheme.typography.labelSmall)
-                }
+private fun WeeklyReviewCard(r: WeeklyReview) {
+    val scheme = MaterialTheme.colorScheme
+    val diff = Format.duration(abs(r.diffSeconds))
+    val headline = when (r.trend) {
+        WeeklyReview.Trend.UP -> "先週の同じ時期より${diff}多く学習しています。いい調子！"
+        WeeklyReview.Trend.DOWN -> "先週の同じ時期より${diff}少なめです。少しずつで大丈夫。"
+        WeeklyReview.Trend.SAME -> "先週の同じ時期と同じくらいのペースです。"
+        WeeklyReview.Trend.NEW -> if (r.totalSeconds > 0) "今週の学習をここにまとめていきます。" else "今週はこれから。まずは5分だけでも。"
+    }
+    SectionCard(title = "今週のふりかえり", icon = Icons.Outlined.Insights) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${Format.dateShort(r.weekStart)}〜（${r.elapsedDays}日目）",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+                Text(Format.duration(r.totalSeconds), style = MaterialTheme.typography.headlineMedium)
+            }
+            if (r.trend != WeeklyReview.Trend.NEW) TrendChip(r)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(headline, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("学習した日", "${r.learningDays}/${r.elapsedDays}日", Modifier.weight(1f), icon = Icons.Outlined.DateRange)
+            StatTile("達成", "${r.achievedDays}日", Modifier.weight(1f), icon = Icons.Outlined.TaskAlt)
+            StatTile("1日平均", Format.minutesShort(r.averagePerLearningDay), Modifier.weight(1f), icon = Icons.Outlined.Schedule)
+        }
+        val best = r.bestDay
+        if (best != null && r.learningDays > 1) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.WbSunny, contentDescription = null, tint = LocalStatusColors.current.flame, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "いちばん学習した日：${Format.dateShort(best)}(${Format.dayOfWeekShort(best.dayOfWeek)}) ${Format.duration(r.bestDaySeconds)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 16.dp, height = 2.dp).background(goalColor))
-            Spacer(Modifier.width(6.dp))
-            Text("目標", style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.width(16.dp))
-            Box(Modifier.size(10.dp).clip(CircleShape).background(c.achieved))
-            Spacer(Modifier.width(6.dp))
-            Text("達成", style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.width(16.dp))
-            Box(Modifier.size(10.dp).clip(CircleShape).background(c.partial))
-            Spacer(Modifier.width(6.dp))
-            Text("未達", style = MaterialTheme.typography.labelSmall)
-        }
+    }
+}
+
+/** 先週比の増減（↑12分 / ↓5分 / →） */
+@Composable
+private fun TrendChip(r: WeeklyReview) {
+    val scheme = MaterialTheme.colorScheme
+    val (icon, container, content, text) = when (r.trend) {
+        WeeklyReview.Trend.UP -> TrendStyle(Icons.AutoMirrored.Filled.TrendingUp, scheme.primaryContainer, scheme.onPrimaryContainer, "+${Format.minutesShort(r.diffSeconds)}")
+        WeeklyReview.Trend.DOWN -> TrendStyle(Icons.AutoMirrored.Filled.TrendingDown, scheme.tertiaryContainer, scheme.onTertiaryContainer, "−${Format.minutesShort(-r.diffSeconds)}")
+        else -> TrendStyle(Icons.AutoMirrored.Filled.TrendingFlat, scheme.surfaceContainerHighest, scheme.onSurfaceVariant, "±0")
+    }
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(container)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clearAndSetSemantics { contentDescription = "先週の同じ時期との差 $text" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, color = content)
+        Spacer(Modifier.width(2.dp))
+        Text("先週比", style = MaterialTheme.typography.labelSmall, color = content)
+    }
+}
+
+private data class TrendStyle(val icon: ImageVector, val container: Color, val content: Color, val text: String)
+
+/** 7日間のグラフ。矢印で1週間ずつさかのぼれる（利用開始日まで） */
+@Composable
+private fun SevenDaysCard(s: StatsBundle) {
+    var weeksAgo by rememberSaveable { mutableIntStateOf(0) }
+    val end = s.calc.today.minusWeeks(weeksAgo.toLong())
+    val start = end.minusDays(6)
+    val days = s.calc.days(start, end)
+    val canGoBack = s.setupDate?.let { start > it } ?: false
+    val title = if (weeksAgo == 0) "過去7日間" else "${weeksAgo}週前の7日間"
+    SectionCard(
+        title = title,
+        icon = Icons.Outlined.BarChart,
+        action = {
+            IconButton(onClick = { weeksAgo++ }, enabled = canGoBack) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前の7日間")
+            }
+            IconButton(onClick = { weeksAgo-- }, enabled = weeksAgo > 0) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "次の7日間")
+            }
+        },
+    ) {
+        val total = days.sumOf { it.totalSeconds }
+        Text(
+            "${Format.dateShort(start)}〜${Format.dateShort(end)}・合計 ${Format.duration(total)}・達成 ${days.count { it.achieved }}日",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        WeekBarChart(days, today = s.calc.today)
+    }
+}
+
+/** 学習の足あと（直近15週間） */
+@Composable
+private fun HeatmapCard(s: StatsBundle, onOpenDay: (LocalDate) -> Unit) {
+    val days = s.heatmapDays
+    val learning = days.count { it.totalSeconds > 0 }
+    val achieved = days.count { it.achieved }
+    SectionCard(title = "学習の足あと", icon = Icons.Outlined.GridView) {
+        Text(
+            "直近${StudyHeatmap.WEEKS}週間で${learning}日学習・${achieved}日達成。マスをタップすると、その日の内訳を開きます。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        StudyHeatmapGrid(days, today = s.calc.today, onOpenDay = onOpenDay)
     }
 }
 
 @Composable
 private fun Totals(s: StatsBundle) {
     val today = s.calc.today
-    val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
-    val week = s.calc.days(weekStart, today)
+    val week = s.calc.days(StudyWeek.startOf(today), today)
     val month = s.calc.days(today.withDayOfMonth(1), today)
-    SectionCard(title = "合計") {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Stat("今週", Format.duration(week.sumOf { it.totalSeconds }), Modifier.weight(1f))
-            Stat("今月", Format.duration(month.sumOf { it.totalSeconds }), Modifier.weight(1f))
+    val flame = LocalStatusColors.current.flame
+    SectionCard(title = "合計", icon = Icons.Outlined.CalendarMonth) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("今週", Format.duration(week.sumOf { it.totalSeconds }), Modifier.weight(1f), icon = Icons.Outlined.DateRange)
+            StatTile("今月", Format.duration(month.sumOf { it.totalSeconds }), Modifier.weight(1f), icon = Icons.Outlined.CalendarMonth)
         }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Stat("最長記録", "${s.streak.longest}日", Modifier.weight(1f))
-            Stat("累計達成", "${s.streak.achievedDays}日", Modifier.weight(1f))
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("最長記録", "${s.streak.longest}日", Modifier.weight(1f), icon = Icons.Outlined.Whatshot, accent = flame)
+            StatTile("累計達成", "${s.streak.achievedDays}日", Modifier.weight(1f), icon = Icons.Outlined.TaskAlt)
         }
-        Spacer(Modifier.height(12.dp))
-        Stat("累計学習時間", Format.duration(s.streak.totalSeconds), Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(12.dp)
-            .semantics(mergeDescendants = true) {},
-    ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        StatTile("累計学習時間", Format.duration(s.streak.totalSeconds), Modifier.fillMaxWidth(), icon = Icons.Outlined.Schedule)
     }
 }
 
@@ -177,46 +255,100 @@ private fun AppBreakdown(s: StatsBundle) {
         .entries.sortedByDescending { it.value.first }
     val manual = days.sumOf { it.manualSeconds }
     val max = maxOf(perApp.maxOfOrNull { it.value.first } ?: 0L, manual, 1L)
-    SectionCard(title = "アプリ別（今月）") {
+    SectionCard(title = "アプリ別（今月）", icon = Icons.Outlined.Apps) {
         if (perApp.isEmpty() && manual == 0L) {
             Text("まだ記録がありません", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         perApp.forEach { (pkg, v) -> BreakdownRow(s.appName(pkg), v.first, "${v.second}回", v.first.toFloat() / max) }
-        if (manual > 0) BreakdownRow("手動記録", manual, null, manual.toFloat() / max)
+        if (manual > 0) BreakdownRow("手動記録・タイマー", manual, null, manual.toFloat() / max)
     }
 }
 
 @Composable
-private fun BreakdownRow(name: String, seconds: Long, sub: String?, ratio: Float) {
+private fun BreakdownRow(name: String, seconds: Long, sub: String?, ratio: Float, color: Color = MaterialTheme.colorScheme.primary, leading: (@Composable () -> Unit)? = null) {
     Column(Modifier.padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
-        Row {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(8.dp))
+            }
             Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) Text(sub + "・", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(Format.duration(seconds))
+            Text(Format.duration(seconds), fontWeight = FontWeight.Medium)
         }
-        Spacer(Modifier.height(4.dp))
-        LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
+        Spacer(Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = { ratio },
+            modifier = Modifier.fillMaxWidth().height(6.dp),
+            color = color,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            gapSize = 0.dp,
+            drawStopIndicator = {},
+        )
+    }
+}
+
+@Composable
+private fun GroupBreakdown(s: StatsBundle) {
+    val today = s.calc.today
+    val days = s.calc.days(today.withDayOfMonth(1), today)
+    val totals = s.snapshot.groups.map { g ->
+        val gd = days.mapNotNull { d -> d.groups.firstOrNull { it.groupId == g.id } }
+        Triple(g, gd.sumOf { it.seconds }, gd.count { it.achieved })
+    }
+    val max = maxOf(totals.maxOfOrNull { it.second } ?: 0L, 1L)
+    SectionCard(title = "グループ別（今月）", icon = Icons.Outlined.Category) {
+        totals.forEach { (g, sec, achieved) ->
+            BreakdownRow(
+                name = g.name,
+                seconds = sec,
+                sub = "達成${achieved}日",
+                ratio = sec.toFloat() / max,
+                color = GroupColors.of(g.colorKey),
+                leading = { GroupDot(g.colorKey) },
+            )
+        }
     }
 }
 
 @Composable
 private fun Badges(s: StatsBundle) {
-    SectionCard(title = "実績バッジ") {
-        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+    val flame = LocalStatusColors.current.flame
+    SectionCard(title = "実績バッジ", icon = Icons.Outlined.EmojiEvents) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             NotificationPlanner.MILESTONES.forEach { m ->
                 val got = s.streak.longest >= m
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.clearAndSetSemantics { contentDescription = "${m}日連続達成バッジ、${if (got) "獲得済み" else "未獲得"}" },
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(if (got) flame.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(vertical = 12.dp)
+                        .clearAndSetSemantics { contentDescription = "${m}日連続達成バッジ、${if (got) "獲得済み" else "未獲得"}" },
                 ) {
                     Icon(
                         if (got) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents,
                         contentDescription = null,
-                        tint = if (got) LocalStatusColors.current.flame else MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.size(44.dp),
+                        tint = if (got) flame else MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(40.dp),
                     )
                     Text("${m}日", fontWeight = FontWeight.Bold)
-                    Text(if (got) "獲得" else "あと${m - s.streak.current}日", style = MaterialTheme.typography.labelSmall)
+                    val progress = (s.streak.current.toFloat() / m).coerceIn(0f, 1f)
+                    if (got) {
+                        Text("獲得", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("あと${m - s.streak.current}日", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.width(48.dp).height(4.dp),
+                            color = flame,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                    }
                 }
             }
         }
@@ -232,49 +364,14 @@ private fun Badges(s: StatsBundle) {
 @Composable
 private fun Pattern(s: StatsBundle) {
     val pattern = remember(s) { PatternAnalyzer.analyze(s.calc.today, s.zone, s.snapshot.usage, s.snapshot.manual) }
-    SectionCard(title = "学習パターン（直近14日間）") {
-        val weekOrder = listOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY, DayOfWeek.SATURDAY)
-        val maxW = maxOf(pattern.byWeekday.values.maxOrNull() ?: 0L, 1L)
+    SectionCard(title = "学習パターン（直近14日間）", icon = Icons.Outlined.Schedule) {
         Text("曜日別", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth().height(80.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            weekOrder.forEach { dow ->
-                val v = pattern.byWeekday[dow] ?: 0L
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clearAndSetSemantics { contentDescription = "${Format.dayOfWeekShort(dow)}曜日 ${Format.duration(v)}" },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val color = MaterialTheme.colorScheme.primary
-                    Canvas(Modifier.fillMaxWidth().weight(1f)) {
-                        val bh = size.height * (v.toFloat() / maxW)
-                        drawRoundRect(color, topLeft = Offset(0f, size.height - bh), size = Size(size.width, bh), cornerRadius = CornerRadius(6f, 6f))
-                    }
-                    Text(Format.dayOfWeekShort(dow), style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
+        WeekdayBars(pattern.byWeekday)
         Spacer(Modifier.height(12.dp))
         Text("時間帯別", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(4.dp))
-        val maxH = maxOf(pattern.byHour.maxOrNull() ?: 0L, 1L)
-        val color = LocalStatusColors.current.flame
-        val busiest = pattern.byHour.indices.maxByOrNull { pattern.byHour[it] }?.takeIf { pattern.byHour[it] > 0 }
-        Canvas(
-            Modifier.fillMaxWidth().height(60.dp).clearAndSetSemantics {
-                contentDescription = if (busiest != null) "最も学習している時間帯は${busiest}時台" else "記録がありません"
-            },
-        ) {
-            val w = size.width / 24f
-            pattern.byHour.forEachIndexed { h, v ->
-                val bh = size.height * (v.toFloat() / maxH)
-                drawRect(color, topLeft = Offset(h * w + w * 0.15f, size.height - bh), size = Size(w * 0.7f, bh))
-            }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            listOf("0", "6", "12", "18", "24").forEachIndexed { i, t ->
-                Text(t, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), textAlign = if (i == 4) TextAlign.End else TextAlign.Start)
-            }
-        }
+        HourBars(pattern.byHour)
         Spacer(Modifier.height(12.dp))
         val suggestion = pattern.suggestedStartMinute
         val rhythm = Format.rhythm(s.rhythm)
@@ -290,36 +387,5 @@ private fun Pattern(s: StatsBundle) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun GroupBreakdown(s: StatsBundle) {
-    val today = s.calc.today
-    val days = s.calc.days(today.withDayOfMonth(1), today)
-    val totals = s.snapshot.groups.map { g ->
-        val gd = days.mapNotNull { d -> d.groups.firstOrNull { it.groupId == g.id } }
-        Triple(g, gd.sumOf { it.seconds }, gd.count { it.achieved })
-    }
-    val max = maxOf(totals.maxOfOrNull { it.second } ?: 0L, 1L)
-    SectionCard(title = "グループ別（今月）") {
-        totals.forEach { (g, sec, achieved) ->
-            Column(Modifier.padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    com.harugon.manalog.ui.groups.GroupDot(g.colorKey)
-                    Spacer(Modifier.width(8.dp))
-                    Text(g.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("達成${achieved}日・", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Format.duration(sec))
-                }
-                Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { sec.toFloat() / max },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = com.harugon.manalog.ui.groups.GroupColors.of(g.colorKey),
-                    drawStopIndicator = {},
-                )
-            }
-        }
     }
 }

@@ -229,8 +229,10 @@ class GrowthScreenshotTest {
         compose.waitUntilText("レベルアップ！")
         captureWithDialog("33_level_up")
         compose.onNodeWithText("とじる").performClick()
+        // 確認済みの保存（DataStore）は非同期なので、演出が閉じるまで待つ
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText("レベルアップ！")).fetchSemanticsNodes().isEmpty() }
         compose.waitForIdle()
-        // G22：確認済みの演出は繰り返さない
+        // G22：確認済みの演出は繰り返さない（閉じたあとに再び出てこない）
         assertEquals(0, compose.onAllNodes(hasText("レベルアップ！")).fetchSemanticsNodes().size)
         scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
