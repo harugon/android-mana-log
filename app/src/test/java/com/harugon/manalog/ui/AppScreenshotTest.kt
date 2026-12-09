@@ -238,7 +238,10 @@ class AppScreenshotTest {
             assertEquals(englishId, recorded[0].groupId)
             assertTrue("集中した約12分が記録されること", (recorded[0].end - recorded[0].start) in 11 * 60_000L..15 * 60_000L)
         }
-        assertTrue(org.robolectric.Shadows.shadowOf(nm).getNotification(com.harugon.manalog.notification.StudyTimerNotifier.ID_RUNNING) == null)
+        // 動作中の通知が消えること（処理は非同期なので、消えるまで待つ）
+        compose.waitUntil(15_000) {
+            org.robolectric.Shadows.shadowOf(nm).getNotification(com.harugon.manalog.notification.StudyTimerNotifier.ID_RUNNING) == null
+        }
         capture("45_timer_after")
 
         // キャラクターの表情一覧
