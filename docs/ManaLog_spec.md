@@ -350,7 +350,7 @@ DataStore：【v1.7】勉強タイマーの状態（動作中のみ）と設定�
 - Kotlin、Jetpack Compose、Material 3、Navigation Compose。
 - MVVM + Repository、Coroutines/Flow、Room、Preferences DataStore。【v1.1】DIは手動（`AppContainer`）とし、Hilt等は導入しない。
 - UsageStatsManager（計測）、WorkManager（定期取得と通知判断）、NotificationManager/NotificationCompat（通知）。
-- 【v1.2】`minSdk = 37`、`compileSdk = 37`、`targetSdk = 37`。AGP 8.13 / Kotlin 2.2 / Compose BOM 2025.12（Material 3 Adaptive Navigation Suite を含む）/ Room 2.8 / WorkManager 2.11。テストは Robolectric 4.18（SDK 37）、Espresso 3.7。
+- 【v1.2】`minSdk = 37`、`compileSdk = 37.1`、`targetSdk = 37`。AGP 9.5（内蔵 Kotlin）/ Gradle 9.6 / Kotlin 2.2 / KSP 2.3 / Compose BOM 2026.12（Material3 1.5：Material 3 Expressive・Adaptive Navigation Suite を含む）/ Room 2.8 / WorkManager 2.11。テストは Robolectric 4.18（SDK 37）、Espresso 3.7。
 - 【v1.2】minSdk 37 のため、通知権限などのOSバージョン分岐は持たない。
 - 【v1.3】端末内AIは `com.google.mlkit:genai-prompt:1.0.0-beta4`（`Generation.getClient()`、`checkStatus()`、`download()`、`generateContent(generateContentRequest(SystemInstruction, TextPart) { temperature = 0.9; topK = 40; maxOutputTokens = 512 })`）。最新の beta5 は Kotlin 2.4 が必要なため、Kotlin 2.2 と互換のある beta4 を使う（ツールチェーン更新時に見直す）。
 - ウィジェットは `AppWidgetProvider` と RemoteViews で実装する。`RemoteViews(Map<SizeF, RemoteViews>)` でサイズ別レイアウトを切り替え、ウィジェット選択画面には `AppWidgetManager.setWidgetPreview` で生成プレビューを登録する（レート制限があるため起動時に1回試みる）。画像はベクターリソースのみとし、Android 17 で例外になる RemoteViews のビットマップメモリ上限に抵触しない。ウィジェットは同期のたびに更新する。
