@@ -75,7 +75,7 @@ class NanoCheerGenerator : CheerGenerator {
         } catch (e: GenAiException) {
             // AICore の設定の取得が終わっていない・AICore に接続できないなどは、ここで例外になる
             CheerGenerator.StatusResult(CheerGenerator.Status.UNAVAILABLE, e.errorCode)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             CheerGenerator.StatusResult(CheerGenerator.Status.UNAVAILABLE, null)
         }
     }
@@ -104,7 +104,7 @@ class NanoCheerGenerator : CheerGenerator {
         } catch (e: GenAiException) {
             failed = true
             error = e.errorCode
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             failed = true
         }
         if (failed && error == null) error = ErrorCodes.DOWNLOAD_FAILED
@@ -117,7 +117,7 @@ class NanoCheerGenerator : CheerGenerator {
         model?.getBaseModelName()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         null
     }
 
@@ -151,7 +151,7 @@ class NanoCheerGenerator : CheerGenerator {
         throw e
     } catch (e: GenAiException) {
         CheerGenerator.Result.Failed(e.errorCode)
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         CheerGenerator.Result.Failed(null)
     }
 
