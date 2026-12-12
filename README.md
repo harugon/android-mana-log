@@ -56,14 +56,14 @@
 
 ## CI / リリース（GitHub Actions）
 
-`.github/workflows/android.yml` で、push・プルリクエストごとに **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します。
+`.github/workflows/ci.yml` で、push・プルリクエストごとに **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。
 
-リリース（GitHub Releases に APK を添付）は次のどちらかで作成します。
+リリース（GitHub Releases に APK と `SHA256SUMS.txt` を添付）は `.github/workflows/release.yml` が、次のどちらかで作成します。
 
 - タグを push：`git tag v1.0.1 && git push origin v1.0.1`
-- 手動実行：Actions → Android CI → Run workflow で「バージョン」に `1.0.1` などを入力
+- 手動実行：Actions → Release → Run workflow で「バージョン」に `1.0.1` などを入力
 
-versionCode は Actions の実行番号、versionName はタグ（または入力したバージョン）になります。
+versionName はタグ（または入力したバージョン）、versionCode は 2025-01-01 00:00 UTC からの分数です（CI もリリースも同じ決め方なので、後から作ったものほど大きく、v1.3.0 までの版の上にも入れられます）。
 
 ### 署名鍵
 

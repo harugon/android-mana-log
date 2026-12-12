@@ -1,22 +1,19 @@
-name: Android CI
+# push・プルリクエストごとに、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
+# APK とテストレポート・スクリーンショットを Artifacts に保存する。
+# GitHub Releases への公開は release.yml（v* タグ・手動実行）で行う。CI はリポジトリを読むだけ。
+name: CI
 
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
-    inputs:
-      version:
-        description: "リリースするバージョン（例: 1.0.1）。空欄ならビルドのみ"
-        required: false
-        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: android-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,9 +21,6 @@ jobs:
     name: テスト・ビルド
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      # ビルド番号を versionCode に使う（毎回増える）
-      VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -34,16 +28,13 @@ jobs:
         id: version
         shell: bash
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            v="${GITHUB_REF#refs/tags/v}"
-          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
-            v="${{ github.event.inputs.version }}"
-          else
-            v="1.0.0-ci.${GITHUB_RUN_NUMBER}"
-          fi
+          # versionCode は 2025-01-01 00:00 UTC からの分数（release.yml と同じ決め方。どちらで作っても後のものほど大きい）
+          code=$(( ($(date +%s) - 1735689600) / 60 ))
+          v="1.0.0-ci.${GITHUB_RUN_NUMBER}"
           echo "name=${v}" >> "$GITHUB_OUTPUT"
           echo "VERSION_NAME=${v}" >> "$GITHUB_ENV"
-          echo "versionName=${v} / versionCode=${GITHUB_RUN_NUMBER}"
+          echo "VERSION_CODE=${code}" >> "$GITHUB_ENV"
+          echo "versionName=${v} / versionCode=${code}"
 
       - uses: actions/setup-java@v4
         with:
@@ -94,32 +85,3 @@ jobs:
             app/build/reports/
             app/build/screenshots/
           if-no-files-found: ignore
-
-    outputs:
-      version: ${{ steps.version.outputs.name }}
-
-  release:
-    name: GitHub Release
-    needs: build
-    # タグ v* の push、または手動実行でバージョンを指定したとき
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.version != '')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: manalog-apk-${{ needs.build.outputs.version }}
-          path: dist
-
-      - name: リリースを作成
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.build.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          name: まなログ v${{ needs.build.outputs.version }}
-          generate_release_notes: true
-          files: dist/*.apk
-          body: |
-            ## まなログ v${{ needs.build.outputs.version }}
-
-            Android 17（API 37）以上の端末にインストールできます。
-            下の APK をダウンロードし、端末で開いてインストールしてください（「提供元不明のアプリ」の許可が必要です）。

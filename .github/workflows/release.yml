@@ -1,0 +1,97 @@
+# GitHub Releases に署名付き APK を公開する。
+# - タグを push：git tag v1.0.1 && git push origin v1.0.1
+# - 手動実行：Actions → Release → Run workflow で「バージョン」に 1.0.1 などを入力（そのコミットに v1.0.1 のタグを作る）
+# 書き込みの権限と公開はこのワークフローだけに置く（push・プルリクエストのテストは ci.yml）。
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "リリースするバージョン（例: 1.0.1）"
+        required: true
+
+permissions:
+  contents: write
+
+# リリースは1本ずつ、途中で止めずに最後まで流す
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: テスト・ビルド・公開
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: バージョンを決める
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            v="${GITHUB_REF#refs/tags/v}"
+          else
+            v="${INPUT_VERSION}"
+          fi
+          if [[ ! "$v" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]]; then
+            echo "::error::バージョンは 1.2.3 の形にしてください（${v}）"; exit 1
+          fi
+          # versionCode は 2025-01-01 00:00 UTC からの分数（ci.yml と同じ決め方）。
+          # 以前の版（android.yml の実行番号。v1.3.0 まで）より必ず大きい
+          code=$(( ($(date +%s) - 1735689600) / 60 ))
+          echo "name=${v}" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=${v}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${code}" >> "$GITHUB_ENV"
+          echo "versionName=${v} / versionCode=${code}"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Android SDK（API 37）を準備
+        shell: bash
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;37.0.0" "platform-tools" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 単体テスト・画面テスト
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: リリースAPKをビルド（署名付き）
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: 署名を確認
+        shell: bash
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          "${ANDROID_HOME}/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | head -5
+          mkdir -p dist
+          cp "$APK" "dist/manalog-${VERSION_NAME}.apk"
+          (cd dist && sha256sum "manalog-${VERSION_NAME}.apk" > SHA256SUMS.txt)
+
+      - name: リリースを作成
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          name: まなログ v${{ steps.version.outputs.name }}
+          generate_release_notes: true
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          body: |
+            ## まなログ v${{ steps.version.outputs.name }}
+
+            Android 17（API 37）以上の端末にインストールできます。
+            下の APK をダウンロードし、端末で開いてインストールしてください（「提供元不明のアプリ」の許可が必要です）。
