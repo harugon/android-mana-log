@@ -210,12 +210,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 container.syncUseCase.sync(evaluateNotifications = evaluateNotifications)
                 nowOverride.value = System.currentTimeMillis()
+                refreshCheer()
             } catch (_: Exception) {
             } finally {
                 _syncing.value = false
             }
-            // 計測の取得に失敗しても、ひとことの準備は進める（前面にいる今しか AI を使えないため）
-            refreshCheer()
         }
     }
 
