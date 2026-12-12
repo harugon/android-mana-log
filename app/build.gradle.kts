@@ -142,6 +142,7 @@ android {
             it.maxHeapSize = "3g"
             // RobolectricでComposeの描画結果（RenderNode）を取得するため
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = false; events("failed") }
         }
     }
 }
