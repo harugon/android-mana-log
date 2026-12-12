@@ -21,3 +21,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "ManaLog"
 include(":app")
+// 自動アップデート（harugon/cloudflare-worker-android-update-platform から scripts/sync-updater.sh でコピーしたもの）
+include(":updater")

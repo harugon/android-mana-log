@@ -242,12 +242,16 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
             NavRow("全データを初期化", "設定を含むすべてのデータを削除し、初期設定に戻ります", destructive = true) { confirmReset = true }
 
             HorizontalDivider()
+            // 自動アップデート（配信コントローラーの URL を渡したビルドだけ）
+            com.harugon.updater.Updater.getOrNull()?.let { UpdateSection(it) }
+
             SectionHeader("このアプリについて")
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("まなログ ${BuildConfigInfo.versionName(context)}", fontWeight = FontWeight.Medium)
                 Text(
                     "まなログは、選んだ学習アプリの利用時間をAndroidの使用状況から記録します。利用時間は学習の目安であり、教材の内容・正答率・集中度は取得しません。\n\n" +
-                        "記録したデータはこの端末の中だけに保存され、外部に送信されません（インターネット接続の権限を持っていません）。端末のバックアップや機種変更時の移行の対象外です。",
+                        "記録したデータはこの端末の中だけに保存され、外部に送信されません。端末のバックアップや機種変更時の移行の対象外です。\n\n" +
+                        "インターネットとの通信は、自動アップデートで更新の配信サーバーとやり取りするときだけに使います。ほかの宛先とは通信できないようにしてあります。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

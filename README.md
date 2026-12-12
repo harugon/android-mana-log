@@ -2,9 +2,9 @@
 
 今日も、少しだけ前へ。
 
-選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。データは端末内だけに保存し、外部送信しません（INTERNET 権限なし）。
+選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。データは端末内だけに保存し、外部送信しません。インターネットとの通信は自動アップデートで更新の配信サーバーとやり取りするときだけに使い、ほかの宛先とは通信できないようにしています。
 
-- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.10、改訂履歴あり）
+- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.11、改訂履歴あり）
 - applicationId：`com.harugon.manalog.app`
 - 対応OS：Android 17（API 37）以上
 
@@ -58,12 +58,24 @@
 
 `.github/workflows/ci.yml` で、push・プルリクエストごとに **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。
 
-リリース（GitHub Releases に APK と `SHA256SUMS.txt` を添付）は `.github/workflows/release.yml` が、次のどちらかで作成します。
+リリース（GitHub Releases に APK・`SHA256SUMS.txt`・`update.json` を添付）は `.github/workflows/release.yml` が、次のどちらかで作成します。
 
 - タグを push：`git tag v1.0.1 && git push origin v1.0.1`
 - 手動実行：Actions → Release → Run workflow で「バージョン」に `1.0.1` などを入力
 
 versionName はタグ（または入力したバージョン）、versionCode は 2025-01-01 00:00 UTC からの分数です（CI もリリースも同じ決め方なので、後から作ったものほど大きく、v1.3.0 までの版の上にも入れられます）。
+
+リリースは下書きで作り、添付が3つそろってから公開します。公開済みの最新リリースより versionCode が小さいとき、APK の署名が下の証明書と違うときは公開しません。
+
+### 自動アップデート
+
+[cloudflare-worker-android-update-platform](https://github.com/harugon/cloudflare-worker-android-update-platform) の配信コントローラー（Cloudflare Workers）から、GitHub Releases の最新版を自動で入れます（`updater` モジュール）。
+
+- 使うには、リポジトリの Settings → Secrets and variables → Actions → **Variables** に `MANALOG_UPDATE_BASE_URL`（例：`https://<Worker の名前>.<サブドメイン>.workers.dev/api/v1`）を登録します。手元のビルドでは `./gradlew assembleRelease -Pmanalog.updateBaseUrl=…` で渡します。
+- URL を渡さないビルド、debug ビルドでは自動アップデートは動きません。
+- 端末では、設定 → アップデート で端末トークンを登録し、「この提供元のアプリを許可」をオンにします。
+- **通信するのは配信コントローラーだけです。** `app/build.gradle.kts` が URL のホストだけを許す `network_security_config.xml` を作り、ほかの宛先（ML Kit の利用状況ログ送信など）との HTTPS はすべて失敗します。配信コントローラーの `PUBLIC_BASE_URL` を設定する場合も、同じホストにしてください（ダウンロードも同じホストから受け取るため）。
+- 送るのはアプリの版の番号、Android の版、端末トークンだけで、学習記録は送りません。
 
 ### 署名鍵
 

@@ -21,6 +21,10 @@ jobs:
     name: テスト・ビルド
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # 自動アップデートの配信コントローラー（Settings → Secrets and variables → Actions → Variables）。
+      # 空なら自動アップデートなし・通信なしのビルドになる
+      MANALOG_UPDATE_BASE_URL: ${{ vars.MANALOG_UPDATE_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -84,4 +88,5 @@ jobs:
           path: |
             app/build/reports/
             app/build/screenshots/
+            updater/build/reports/
           if-no-files-found: ignore
