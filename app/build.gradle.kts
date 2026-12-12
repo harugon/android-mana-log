@@ -116,7 +116,7 @@ android {
             versionNameSuffix = "-debug"
             // debug ビルド（単体テスト含む）には配信 URL を入れない。入れると起動時に WorkManager を触り、
             // WorkManager を自前で初期化するテストが落ちる（MANALOG_UPDATE_BASE_URL を設定したとき）
-            buildConfigField("String", "UPDATE_BASE_URL", """")
+            buildConfigField("String", "UPDATE_BASE_URL", "\"\"")
         }
     }
     compileOptions {
