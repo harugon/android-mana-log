@@ -6,6 +6,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.harugon.manalog.launcher.AppIconVariant
 import com.harugon.manalog.widget.WidgetUpdater
+import com.harugon.updater.Updater
+import com.harugon.updater.UpdaterConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +25,19 @@ class ManaLogApp : Application() {
         container.notificationHelper.createChannels()
         container.liveNotifier.createChannel()
         container.studyTimerNotifier.createChannels()
+        // 自動アップデート。配信コントローラーの URL を渡したビルドだけで動く（debug ビルドでは何もしない）。
+        // 通信できるのはこの配信コントローラーだけ（network_security_config）
+        if (BuildConfig.UPDATE_BASE_URL.isNotBlank()) {
+            Updater.initialize(
+                this,
+                UpdaterConfig(
+                    baseUrl = BuildConfig.UPDATE_BASE_URL,
+                    appId = BuildConfig.UPDATE_APP_ID,
+                    isDebugBuild = BuildConfig.DEBUG,
+                    notificationIcon = R.drawable.ic_stat_update,
+                ),
+            ).onAppStart()
+        }
         // アプリが裏に回ったら、選ばれたアイコンに切り替える（使用中に入口を変えると画面が閉じるため）
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {

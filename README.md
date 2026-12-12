@@ -2,9 +2,9 @@
 
 今日も、少しだけ前へ。
 
-選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。データは端末内だけに保存し、外部送信しません（INTERNET 権限なし）。
+選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。データは端末内だけに保存し、外部送信しません。インターネットとの通信は自動アップデートで更新の配信サーバーとやり取りするときだけに使い、ほかの宛先とは通信できないようにしています。
 
-- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.10、改訂履歴あり）
+- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.11、改訂履歴あり）
 - applicationId：`com.harugon.manalog.app`
 - 対応OS：Android 17（API 37）以上
 
@@ -56,14 +56,26 @@
 
 ## CI / リリース（GitHub Actions）
 
-`.github/workflows/android.yml` で、push・プルリクエストごとに **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します。
+`.github/workflows/ci.yml` で、push・プルリクエストごとに **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。
 
-リリース（GitHub Releases に APK を添付）は次のどちらかで作成します。
+リリース（GitHub Releases に APK・`SHA256SUMS.txt`・`update.json` を添付）は `.github/workflows/release.yml` が、次のどちらかで作成します。
 
 - タグを push：`git tag v1.0.1 && git push origin v1.0.1`
-- 手動実行：Actions → Android CI → Run workflow で「バージョン」に `1.0.1` などを入力
+- 手動実行：Actions → Release → Run workflow で「バージョン」に `1.0.1` などを入力
 
-versionCode は Actions の実行番号、versionName はタグ（または入力したバージョン）になります。
+versionName はタグ（または入力したバージョン）、versionCode は 2025-01-01 00:00 UTC からの分数です（CI もリリースも同じ決め方なので、後から作ったものほど大きく、v1.3.0 までの版の上にも入れられます）。
+
+リリースは下書きで作り、添付が3つそろってから公開します。公開済みの最新リリースより versionCode が小さいとき、APK の署名が下の証明書と違うときは公開しません。
+
+### 自動アップデート
+
+[cloudflare-worker-android-update-platform](https://github.com/harugon/cloudflare-worker-android-update-platform) の配信 Worker（Cloudflare Workers）から、GitHub Releases の最新版を自動で入れます（`updater` モジュール）。Worker はビルドをせず、このリポジトリの最新リリースを読んで中継するだけです。
+
+- 使うには、リポジトリの Settings → Secrets and variables → Actions → **Variables** に `MANALOG_UPDATE_BASE_URL`（例：`https://<Worker の名前>.<サブドメイン>.workers.dev`。末尾に `/api/v1` などは付けません）を登録します。アプリは `GET <URL>/manalog.json` で最新版を確かめ、`GET <URL>/manalog.apk`（JSON の `downloadUrl`）でダウンロードします。手元のビルドでは `./gradlew assembleRelease -Pmanalog.updateBaseUrl=…` で渡します。
+- URL を渡さないビルド、debug ビルドでは自動アップデートは動きません。
+- 端末では、設定 → アップデート で「この提供元のアプリを許可」をオンにします。Worker がアクセストークン（`ACCESS_TOKEN`）を求める設定のときだけ、同じ画面でトークンを登録します（`Authorization: Bearer` で送ります）。
+- **通信するのは配信コントローラーだけです。** `app/build.gradle.kts` が URL のホストだけを許す `network_security_config.xml` を作り、ほかの宛先（ML Kit の利用状況ログ送信など）との HTTPS はすべて失敗します。Worker の `BASE_URL` も同じホストにしてください（`downloadUrl` が同じホストでないと拒否します）。
+- 送るのは更新の確認とダウンロードのリクエストと（登録したときだけ）アクセストークンで、学習記録は送りません。端末側では、JSON の `versionCode` が今の版より大きいときだけ更新し、`sha256`・署名証明書が JSON に入っていれば照合し、APK 自身の署名がインストール済みの版と同じことも必ず確かめてから入れます。
 
 ### 署名鍵
 

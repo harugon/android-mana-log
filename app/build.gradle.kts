@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 // Kotlin は AGP 9 の内蔵 Kotlin（built-in Kotlin）を使う。
@@ -14,6 +15,57 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 fun signingValue(env: String, key: String): String? = System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(key)
+
+// 自動アップデートの配信 Worker のベース URL（例: https://<Worker の名前>.<サブドメイン>.workers.dev）。この下の /manalog.json・/manalog.apk を使う。
+// CI では Variables の MANALOG_UPDATE_BASE_URL、手元では gradle プロパティ manalog.updateBaseUrl で渡す。
+// 空なら自動アップデートは動かず、どこへも通信しない（下の network_security_config）
+val updateBaseUrl: String = (providers.gradleProperty("manalog.updateBaseUrl").orNull
+    ?: providers.environmentVariable("MANALOG_UPDATE_BASE_URL").orNull ?: "").trim()
+val manalogUpdateHost: String = if (updateBaseUrl.isEmpty()) "" else {
+    val uri = URI(updateBaseUrl)
+    require(uri.scheme == "https" && uri.port == -1 && uri.userInfo == null) { "update base URL must be https without port or user info" }
+    val host = uri.host.orEmpty().lowercase()
+    require(Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$").matches(host)) { "invalid update host: $host" }
+    host
+}
+
+/**
+ * 通信してよい宛先を、自動アップデートの配信コントローラーだけにする（network_security_config.xml を作る）。
+ *
+ * base-config の信頼する証明書を空にするので、ほかの宛先との暗号化通信（HTTPS）はすべて失敗する。
+ * 暗号化しない通信（HTTP）も許さない。ML Kit などのライブラリが INTERNET 権限で送ろうとしても届かない。
+ * 配信コントローラーの URL がないビルドでは、どこへも通信できない。
+ */
+abstract class UpdateNetworkConfigTask : DefaultTask() {
+    @get:Input abstract val updateHost: Property<String>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val dir = outputDir.get().asFile.resolve("xml")
+        dir.mkdirs()
+        val host = updateHost.get()
+        val domain = if (host.isEmpty()) "" else """
+    <!-- 自動アップデートの配信コントローラーだけ、端末に入っている証明書を信頼する -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">$host</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>"""
+        dir.resolve("network_security_config.xml").writeText(
+            """<?xml version="1.0" encoding="utf-8"?>
+<!-- app/build.gradle.kts の UpdateNetworkConfigTask が作る（手で直さない） -->
+<network-security-config>
+    <!-- ほかの宛先は信頼する証明書がないので、暗号化通信がすべて失敗する -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors />
+    </base-config>$domain
+</network-security-config>
+"""
+        )
+    }
+}
 
 // CI ではビルド番号とタグからバージョンを決める（例：タグ v1.2.0 → versionName 1.2.0）
 val ciVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull()
@@ -35,6 +87,9 @@ android {
         versionCode = ciVersionCode ?: 1
         versionName = ciVersionName ?: "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "UPDATE_BASE_URL", "\"$updateBaseUrl\"")
+        // 配信 Worker の APP_MAP に登録したアプリ ID（/manalog.json・/manalog.apk の manalog）
+        buildConfigField("String", "UPDATE_APP_ID", "\"manalog\"")
     }
 
     signingConfigs {
@@ -67,6 +122,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // 自動アップデートの設定（UPDATE_BASE_URL など）
+        buildConfig = true
     }
     sourceSets {
         // マイグレーションテスト（Robolectric）で Room のスキーマ（app/schemas）を読むため debug のアセットに含める。
@@ -83,6 +140,15 @@ android {
             // RobolectricでComposeの描画結果（RenderNode）を取得するため
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
         }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<UpdateNetworkConfigTask>("generate${variant.name.replaceFirstChar { it.uppercase() }}NetworkConfig") {
+            updateHost.set(manalogUpdateHost)
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(task, UpdateNetworkConfigTask::outputDir)
     }
 }
 
@@ -119,6 +185,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
+    // 自動アップデート（配信コントローラーの URL を渡したビルドだけで動く）
+    implementation(project(":updater"))
     // 端末内 Gemini Nano（ML Kit GenAI Prompt API）。Kotlin 2.2 と互換のある beta4 を使用
     implementation(libs.mlkit.genai.prompt)
     debugImplementation(libs.androidx.compose.ui.tooling)
