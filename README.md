@@ -56,7 +56,7 @@
 
 ## CI / リリース（GitHub Actions）
 
-`.github/workflows/ci.yml` で、push・プルリクエストごとに **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。
+`.github/workflows/ci.yml` で、プルリクエストごと（と手動実行）に **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。ブランチへの push だけでは動きません。
 
 リリース（GitHub Releases に APK・`SHA256SUMS.txt`・`update.json` を添付）は `.github/workflows/release.yml` が、次のどちらかで作成します。
 

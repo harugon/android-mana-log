@@ -1,11 +1,10 @@
-# push・プルリクエストごとに、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
+# プルリクエストごと（と手動実行）に、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
 # APK とテストレポート・スクリーンショットを Artifacts に保存する。
 # GitHub Releases への公開は release.yml（v* タグ・手動実行）で行う。CI はリポジトリを読むだけ。
 name: CI
 
+# ブランチへの push だけでは動かさない（Actions の実行を必要なときに絞るため）
 on:
-  push:
-    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
