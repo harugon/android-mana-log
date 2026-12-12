@@ -10,7 +10,6 @@ internal sealed interface CheckOutcome {
     data class Available(val info: UpdateInfo) : CheckOutcome
     data object UpToDate : CheckOutcome
     data class NotApplicable(val reason: String) : CheckOutcome
-    data object Disabled : CheckOutcome
     data class Failed(val error: UpdateError, val transient: Boolean, val message: String?) : CheckOutcome
 }
 
@@ -35,7 +34,7 @@ internal class UpdateRepository(
     suspend fun check(): CheckOutcome {
         val local = localInfo()
         val outcome = try {
-            val res = api.check(local.versionCode, local.sdkInt)
+            val res = api.fetchLatest()
             when (val d = UpdateChecker.decide(local, res, config.apiBase)) {
                 is CheckDecision.Available -> CheckOutcome.Available(d.info)
                 CheckDecision.UpToDate -> CheckOutcome.UpToDate
@@ -44,7 +43,6 @@ internal class UpdateRepository(
             }
         } catch (e: UpdateApiException) {
             when {
-                e.httpStatus == 403 && (e.code == "DISTRIBUTION_DISABLED" || e.code == "RELEASE_BLOCKED") -> CheckOutcome.Disabled
                 e.httpStatus == 401 || e.httpStatus == 403 -> CheckOutcome.Failed(UpdateError.UNAUTHORIZED, false, e.code)
                 else -> CheckOutcome.Failed(UpdateError.SERVER, e.isTransient, e.code)
             }
@@ -55,7 +53,7 @@ internal class UpdateRepository(
         }
         when (outcome) {
             is CheckOutcome.Available -> prefs.recordCheck(clock(), outcome.info)
-            CheckOutcome.UpToDate, is CheckOutcome.NotApplicable, CheckOutcome.Disabled -> prefs.recordCheck(clock(), null)
+            CheckOutcome.UpToDate, is CheckOutcome.NotApplicable -> prefs.recordCheck(clock(), null)
             is CheckOutcome.Failed -> Unit
         }
         return outcome

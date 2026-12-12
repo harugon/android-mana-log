@@ -30,6 +30,7 @@ internal data class InstalledFacts(
 /**
  * 13章の検証ルール。Android の API から事実を集める部分（[ApkVerifier]）と分け、JVM の単体テストで確かめられるようにする。
  * 署名証明書の比較基準はメタデータではなく、インストール済みアプリの署名情報とする。
+ * メタデータの sha256・署名証明書は、配信側が返したとき（update.json があるとき）だけ追加で照合する。
  */
 internal object VerificationRules {
     fun check(
@@ -41,7 +42,7 @@ internal object VerificationRules {
     ): VerificationResult {
         fun fail(check: String, detail: String) = VerificationResult.Failed(check, detail)
         if (fileSize != info.sizeBytes) return fail("size", "expected ${info.sizeBytes}, got $fileSize")
-        if (!fileSha256.equals(info.sha256, ignoreCase = true)) return fail("sha256", "digest mismatch")
+        if (info.sha256 != null && !fileSha256.equals(info.sha256, ignoreCase = true)) return fail("sha256", "digest mismatch")
         if (archive == null) return fail("archive", "not a readable APK")
         if (archive.packageName != installed.packageName) return fail("packageName", archive.packageName)
         if (info.packageName != installed.packageName) return fail("packageName", "metadata ${info.packageName}")
@@ -50,7 +51,7 @@ internal object VerificationRules {
         if (archive.minSdk > installed.sdkInt) return fail("minSdk", "requires ${archive.minSdk}")
         if (archive.signerCertSha256.isEmpty() || installed.signerCertSha256.isEmpty()) return fail("signature", "no certificates")
         if (archive.signerCertSha256.none { it in installed.signerCertSha256 }) return fail("signature", "signer differs from installed app")
-        if (info.signingCertificateSha256.lowercase() !in archive.signerCertSha256) return fail("signature", "metadata certificate differs")
+        if (info.signingCertificateSha256 != null && info.signingCertificateSha256.lowercase() !in archive.signerCertSha256) return fail("signature", "metadata certificate differs")
         return VerificationResult.Ok
     }
 

@@ -9,19 +9,19 @@ class VerificationRulesTest {
     private val digest = VerificationRules.sha256Hex(payload)
     private val cert = "c".repeat(64)
     private val info = UpdateInfo(
-        packageName = "com.harugon.ocapture",
+        packageName = "com.harugon.manalog.app",
         versionCode = 1012,
-        versionName = "0.4.0",
-        releaseTag = "v0.4.0",
+        versionName = "1.4.0",
+        releaseTag = "v1.4.0",
         minSdk = 37,
         targetSdk = 37,
         sizeBytes = payload.size.toLong(),
         sha256 = digest,
         signingCertificateSha256 = cert,
-        downloadUrl = "https://updates.example.com/api/v1/apps/ocapture/releases/v0.4.0/apk",
+        downloadUrl = "https://updates.example.com/manalog.apk",
     )
-    private val installed = InstalledFacts("com.harugon.ocapture", 1001, 37, setOf(cert))
-    private val archive = ArchiveFacts("com.harugon.ocapture", 1012, 37, setOf(cert))
+    private val installed = InstalledFacts("com.harugon.manalog.app", 1001, 37, setOf(cert))
+    private val archive = ArchiveFacts("com.harugon.manalog.app", 1012, 37, setOf(cert))
 
     private fun run(
         size: Long = payload.size.toLong(),
@@ -76,5 +76,12 @@ class VerificationRulesTest {
             m = info.copy(signingCertificateSha256 = rotated),
         )
         assertEquals(VerificationResult.Ok, r)
+    }
+
+    @Test fun releaseWithoutMetadataDigestsStillChecksTheApk() { // update.json が無いリリース: sha256・証明書は省くが、APK 自身の署名・版は確かめる
+        val bare = info.copy(sha256 = null, signingCertificateSha256 = null)
+        assertEquals(VerificationResult.Ok, run(sha = "0".repeat(64), m = bare))
+        assertEquals("signature", failedOn(run(m = bare, a = archive.copy(signerCertSha256 = setOf("d".repeat(64))))))
+        assertEquals("versionCode", failedOn(run(m = bare, a = archive.copy(versionCode = 1013))))
     }
 }

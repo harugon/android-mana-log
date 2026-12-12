@@ -16,7 +16,7 @@ val keystoreProps = Properties().apply {
 }
 fun signingValue(env: String, key: String): String? = System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(key)
 
-// 自動アップデートの配信コントローラー（例: https://<Worker の名前>.<サブドメイン>.workers.dev/api/v1）。
+// 自動アップデートの配信 Worker のベース URL（例: https://<Worker の名前>.<サブドメイン>.workers.dev）。この下の /manalog.json・/manalog.apk を使う。
 // CI では Variables の MANALOG_UPDATE_BASE_URL、手元では gradle プロパティ manalog.updateBaseUrl で渡す。
 // 空なら自動アップデートは動かず、どこへも通信しない（下の network_security_config）
 val updateBaseUrl: String = (providers.gradleProperty("manalog.updateBaseUrl").orNull
@@ -88,7 +88,7 @@ android {
         versionName = ciVersionName ?: "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_BASE_URL", "\"$updateBaseUrl\"")
-        // 配信コントローラーに登録したアプリの名前（wrangler.jsonc の APPS_CONFIG のキー）
+        // 配信 Worker の APP_MAP に登録したアプリ ID（/manalog.json・/manalog.apk の manalog）
         buildConfigField("String", "UPDATE_APP_ID", "\"manalog\"")
     }
 

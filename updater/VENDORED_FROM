@@ -1,1 +1,1 @@
-harugon/cloudflare-worker-android-update-platform a625c657822e1b2d71bc1467508d6d9932ef7f5d
+harugon/cloudflare-worker-android-update-platform 37a962e (GET /{appId}.json・/{appId}.apk 版。旧 /api/v1 版の updater/ を作り直したもの)

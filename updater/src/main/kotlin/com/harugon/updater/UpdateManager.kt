@@ -41,7 +41,7 @@ class UpdateManager internal constructor(
     val config: UpdaterConfig,
 ) {
     private val prefs = UpdatePreferences(app)
-    private val api = UpdateApiClient(config) { prefs.deviceToken() }
+    private val api = UpdateApiClient(config) { prefs.accessToken() }
     private val repository = UpdateRepository(app, config, api, prefs)
     private val downloader = ApkDownloader(app, api)
     private val verifier = ApkVerifier(app)
@@ -60,7 +60,7 @@ class UpdateManager internal constructor(
     val lastCheckedAt: Flow<Long?> = prefs.lastCheckedAt
     /** 最後の確認で見つかった新しいバージョン（無ければ null）。 */
     val latestKnown: Flow<UpdateInfo?> = prefs.latestKnown
-    val hasDeviceToken: Flow<Boolean> = prefs.hasDeviceToken
+    val hasAccessToken: Flow<Boolean> = prefs.hasAccessToken
     val onboardingShown: Flow<Boolean> = prefs.onboardingShown
 
     /**
@@ -141,9 +141,9 @@ class UpdateManager internal constructor(
         schedule()
     }
 
-    /** 初回セットアップで端末トークンを登録する（17.3）。null で削除。 */
-    suspend fun setDeviceToken(token: String?) {
-        prefs.setDeviceToken(token)
+    /** 配信 Worker がトークンを求めるときだけ、アクセストークン（ACCESS_TOKEN）を登録する（17.3）。null で削除。 */
+    suspend fun setAccessToken(token: String?) {
+        prefs.setAccessToken(token)
     }
 
     suspend fun markOnboardingShown() {
@@ -194,8 +194,7 @@ class UpdateManager internal constructor(
             return fail(info, UpdateStatus.ERROR, UpdateError.STORAGE, "storage", record = !interactive)
         } catch (e: UpdateApiException) {
             val err = when {
-                e.httpStatus == 403 -> UpdateError.DISABLED
-                e.httpStatus == 401 -> UpdateError.UNAUTHORIZED
+                e.httpStatus == 401 || e.httpStatus == 403 -> UpdateError.UNAUTHORIZED
                 else -> UpdateError.SERVER
             }
             return fail(info, UpdateStatus.ERROR, if (e.isTransient) UpdateError.NETWORK else err, e.code, record = false)
@@ -361,7 +360,6 @@ class UpdateManager internal constructor(
         is CheckOutcome.Available -> setState(UpdateState(UpdateStatus.UPDATE_AVAILABLE, target = outcome.info))
         CheckOutcome.UpToDate -> setState(UpdateState(UpdateStatus.UP_TO_DATE))
         is CheckOutcome.NotApplicable -> setState(UpdateState(UpdateStatus.UP_TO_DATE, message = outcome.reason))
-        CheckOutcome.Disabled -> setState(UpdateState(UpdateStatus.DISABLED, error = UpdateError.DISABLED))
         is CheckOutcome.Failed -> setState(UpdateState(UpdateStatus.ERROR, error = outcome.error, message = outcome.message))
     }
 

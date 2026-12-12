@@ -65,7 +65,7 @@ fun UpdateSection(m: UpdateManager) {
     val state by m.state.collectAsStateWithLifecycle()
     val settings by m.settings.collectAsStateWithLifecycle(initialValue = null)
     val lastChecked by m.lastCheckedAt.collectAsStateWithLifecycle(initialValue = null)
-    val hasToken by m.hasDeviceToken.collectAsStateWithLifecycle(initialValue = false)
+    val hasToken by m.hasAccessToken.collectAsStateWithLifecycle(initialValue = false)
     val history by m.history.collectAsStateWithLifecycle(initialValue = emptyList())
     var canInstall by remember { mutableStateOf(m.canRequestPackageInstalls()) }
     var notificationsOk by remember { mutableStateOf(notificationsGranted(context)) }
@@ -123,8 +123,8 @@ fun UpdateSection(m: UpdateManager) {
         scope.launch { m.updateSettings { it.copy(silentUpdate = v) } }
     }
     LinkRow(
-        "端末トークン",
-        if (hasToken) "登録してあります。押すと入れ替え・削除ができます" else "未登録です。更新を受け取るには、この端末用に作ったトークンが要ります",
+        "アクセストークン（任意）",
+        if (hasToken) "登録してあります。押すと入れ替え・削除ができます" else "未登録です。配信サーバーがトークンを求める場合だけ登録してください",
     ) { showTokenDialog = true }
     if (!canInstall) {
         LinkRow("更新のインストールを許可する", "「この提供元のアプリを許可」をオンにすると、まなログが自分の新しい版を入れられます") {
@@ -136,7 +136,7 @@ fun UpdateSection(m: UpdateManager) {
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    Note("通信するのは更新の配信サーバーだけです。送るのはアプリの版の番号、Android の版、端末トークンで、記録したデータは送りません。")
+    Note("通信するのは更新の配信サーバーだけです。送るのは更新の確認とダウンロードのリクエスト（と、登録したときだけアクセストークン）で、記録したデータは送りません。")
     if (history.isNotEmpty()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("更新の履歴", style = MaterialTheme.typography.titleSmall)
@@ -151,11 +151,11 @@ fun UpdateSection(m: UpdateManager) {
     }
 
     if (showTokenDialog) {
-        DeviceTokenDialog(
+        AccessTokenDialog(
             hasToken = hasToken,
             onDismiss = { showTokenDialog = false },
             onSave = { token ->
-                scope.launch { m.setDeviceToken(token) }
+                scope.launch { m.setAccessToken(token) }
                 showTokenDialog = false
             },
         )
@@ -202,13 +202,13 @@ private fun Note(text: String) {
     )
 }
 
-/** 端末トークンの入力（入力中の文字は伏せる。16文字より短いものは保存できない） */
+/** アクセストークンの入力（入力中の文字は伏せる。空のものは保存できない） */
 @Composable
-private fun DeviceTokenDialog(hasToken: Boolean, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
+private fun AccessTokenDialog(hasToken: Boolean, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("端末トークン") },
+        title = { Text("アクセストークン") },
         text = {
             OutlinedTextField(
                 value = text,
@@ -220,7 +220,7 @@ private fun DeviceTokenDialog(hasToken: Boolean, onDismiss: () -> Unit, onSave: 
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(text) }, enabled = text.length >= 16) { Text("保存") }
+            TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text("保存") }
         },
         dismissButton = {
             if (hasToken) TextButton(onClick = { onSave(null) }) { Text("トークンを削除") }
@@ -246,8 +246,7 @@ private fun statusText(st: UpdateState, installed: Long): String = when (st.stat
 private fun errorText(e: UpdateError?): String = when (e) {
     UpdateError.NETWORK -> "更新の配信サーバーにつながりませんでした。通信の状態を確かめてください"
     UpdateError.SERVER -> "更新の配信サーバーでエラーが起きました。しばらくしてからもう一度試してください"
-    UpdateError.UNAUTHORIZED -> "端末トークンが受け付けられませんでした。この端末用のトークンを登録してください"
-    UpdateError.DISABLED -> "更新の配信は止まっています"
+    UpdateError.UNAUTHORIZED -> "アクセストークンが受け付けられませんでした。配信サーバーのトークンを登録してください"
     UpdateError.STORAGE -> "空き容量が足りないため、更新をダウンロードできません"
     UpdateError.VERIFICATION -> "ダウンロードしたファイルが確認に通らなかったため、消しました"
     UpdateError.INSTALL -> "更新を入れられませんでした"

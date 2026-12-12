@@ -41,7 +41,7 @@ internal data class PersistedInstall(
 
 private val Context.updaterDataStore: DataStore<Preferences> by preferencesDataStore(name = "harugon_updater")
 
-/** 設定・状態・履歴・端末トークンの保存（Jetpack DataStore）。 */
+/** 設定・状態・履歴・アクセストークンの保存（Jetpack DataStore）。 */
 internal class UpdatePreferences(context: Context) {
     private val store = context.applicationContext.updaterDataStore
     private val json = Json { ignoreUnknownKeys = true }
@@ -60,7 +60,7 @@ internal class UpdatePreferences(context: Context) {
     val history: Flow<List<UpdateHistoryEntry>> = store.data.map { p ->
         p[HISTORY]?.let { runCatching { json.decodeFromString(ListSerializer(UpdateHistoryEntry.serializer()), it) }.getOrNull() }.orEmpty()
     }
-    val hasDeviceToken: Flow<Boolean> = store.data.map { it[TOKEN] != null }
+    val hasAccessToken: Flow<Boolean> = store.data.map { it[TOKEN] != null }
     val onboardingShown: Flow<Boolean> = store.data.map { it[ONBOARDING] ?: false }
 
     suspend fun updateSettings(transform: (UpdateSettings) -> UpdateSettings) {
@@ -104,12 +104,12 @@ internal class UpdatePreferences(context: Context) {
         p[HISTORY] = json.encodeToString(ListSerializer(UpdateHistoryEntry.serializer()), next)
     }
 
-    /** 端末トークンを Android Keystore の鍵で暗号化して保存する（17.1）。null で削除。 */
-    suspend fun setDeviceToken(token: String?) = store.edit {
+    /** アクセストークンを Android Keystore の鍵で暗号化して保存する（17.1）。null で削除。 */
+    suspend fun setAccessToken(token: String?) = store.edit {
         if (token.isNullOrBlank()) it.remove(TOKEN) else it[TOKEN] = TokenCipher.encrypt(token.trim())
     }
 
-    suspend fun deviceToken(): String? = store.data.first()[TOKEN]?.let { runCatching { TokenCipher.decrypt(it) }.getOrNull() }
+    suspend fun accessToken(): String? = store.data.first()[TOKEN]?.let { runCatching { TokenCipher.decrypt(it) }.getOrNull() }
 
     private companion object {
         const val MAX_HISTORY = 20

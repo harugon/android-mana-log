@@ -256,7 +256,7 @@ private fun WelcomeStep(consent: Boolean, onConsent: (Boolean) -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text("データの扱い", style = MaterialTheme.typography.titleSmall)
             Bullet("記録はこの端末の中だけに保存し、外部に送信しません。アカウント登録や広告もありません。")
-            Bullet("インターネットとの通信は、自動アップデートで更新の配信サーバーとやり取りするときだけに使います。送るのはアプリの版の番号・Android の版・端末トークンだけで、記録は送りません。")
+            Bullet("インターネットとの通信は、自動アップデートで更新の配信サーバーとやり取りするときだけに使います。送るのは更新の確認とダウンロードのリクエスト（と、登録したときだけアクセストークン）だけで、記録は送りません。")
             Bullet("利用時間は学習の目安です。実際の学習内容とは異なる場合があります。")
             Bullet("記録は設定からいつでも削除できます。")
         }

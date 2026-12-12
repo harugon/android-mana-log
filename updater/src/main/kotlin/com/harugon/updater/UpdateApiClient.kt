@@ -11,26 +11,25 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 
-/** 配信コントローラーが返したエラー（9.4）。 */
+/** 配信 Worker が返したエラー（HTTP ステータスだけを見る。本文はプレーンテキスト）。 */
 class UpdateApiException(val httpStatus: Int, val code: String, message: String) : IOException("$httpStatus $code: $message") {
     /** 時間をおけば直る可能性がある失敗か（リトライの判断に使う）。 */
     val isTransient: Boolean get() = httpStatus == 429 || httpStatus >= 500
 }
 
 /**
- * 配信コントローラーとの通信（12.2）。GitHub には直接つながず、認証情報も持たない。
- * HTTPS 以外の URL は扱わない（17.2）。
+ * 配信 Worker との通信（12.2）。GitHub には直接つながない。
+ * アクセストークン（任意）を登録してあるときだけ `Authorization: Bearer` を付ける。HTTPS 以外の URL は扱わない（17.2）。
  */
 internal class UpdateApiClient(
     private val config: UpdaterConfig,
-    private val tokenProvider: suspend () -> String?,
+    private val tokenProvider: suspend () -> String?, // 任意のアクセストークン（Worker の ACCESS_TOKEN）
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun check(versionCode: Long, sdkInt: Int): CheckResponse = withContext(Dispatchers.IO) {
-        val url = "${config.apiBase}/apps/${enc(config.appId)}/check" +
-            "?versionCode=$versionCode&sdkInt=$sdkInt&channel=${enc(config.channel)}"
-        getJson(url, CheckResponse.serializer())
+    /** `GET {baseUrl}/{appId}.json`。最新リリースの情報を返す。 */
+    suspend fun fetchLatest(): UpdateJson = withContext(Dispatchers.IO) {
+        getJson("${config.apiBase}/${enc(config.appId)}.json", UpdateJson.serializer())
     }
 
     /**
@@ -58,8 +57,7 @@ internal class UpdateApiClient(
                 throw UpdateApiException(status, err.code, err.message)
             }
             val text = conn.inputStream.use { it.readBounded(MAX_JSON_BYTES) }
-            val envelope = json.decodeFromString(ApiEnvelope.serializer(serializer), text)
-            return envelope.data ?: throw UpdateApiException(status, envelope.error?.code ?: "EMPTY", "empty response")
+            return json.decodeFromString(serializer, text)
         } finally {
             conn.disconnect()
         }
@@ -80,11 +78,7 @@ internal class UpdateApiClient(
         return conn
     }
 
-    private fun readError(conn: HttpURLConnection): ApiError {
-        val text = runCatching { conn.errorStream?.use { it.readBounded(MAX_JSON_BYTES) } }.getOrNull() ?: return ApiError("HTTP_${conn.responseCode}")
-        return runCatching { json.decodeFromString(ApiEnvelope.serializer(ApiError.serializer()), text).error }.getOrNull()
-            ?: ApiError("HTTP_${conn.responseCode}")
-    }
+    private fun readError(conn: HttpURLConnection): ApiError = ApiError("HTTP_${conn.responseCode}")
 
     private fun InputStream.readBounded(max: Int): String {
         val bytes = readNBytesCompat(max + 1)

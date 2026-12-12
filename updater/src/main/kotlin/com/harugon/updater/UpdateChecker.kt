@@ -25,19 +25,20 @@ internal object UpdateChecker {
     private val HEX64 = Regex("^[0-9a-f]{64}$")
     private val TAG = Regex("^v\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$")
 
-    fun decide(local: LocalAppInfo, res: CheckResponse, expectedApiBase: String): CheckDecision {
-        if (!res.updateAvailable) {
-            return if (res.reason != null) CheckDecision.NotApplicable(res.reason) else CheckDecision.UpToDate
-        }
-        if (res.latestVersionCode <= local.versionCode) return CheckDecision.UpToDate
+    /**
+     * `GET /{appId}.json` の応答を端末側で判定する。
+     * 更新するのは versionCode が取れて、かつ端末より大きいときだけ。sha256・署名証明書は、応答に入っているときだけ検証に使う。
+     */
+    fun decide(local: LocalAppInfo, res: UpdateJson, expectedApiBase: String): CheckDecision {
+        val code = res.versionCode ?: return CheckDecision.Invalid("versionCode missing")
+        if (code <= local.versionCode) return CheckDecision.UpToDate
         val pkg = res.packageName ?: return CheckDecision.Invalid("packageName missing")
         if (pkg != local.packageName) return CheckDecision.Invalid("packageName mismatch")
-        val minSdk = res.minSdk ?: return CheckDecision.Invalid("minSdk missing")
-        if (minSdk > local.sdkInt) return CheckDecision.NotApplicable("INCOMPATIBLE_SDK")
+        val minSdk = res.minSdk
+        if (minSdk != null && minSdk > local.sdkInt) return CheckDecision.NotApplicable("INCOMPATIBLE_SDK")
         val tag = res.releaseTag?.takeIf { TAG.matches(it) } ?: return CheckDecision.Invalid("releaseTag")
-        val sha = res.sha256?.lowercase()?.takeIf { HEX64.matches(it) } ?: return CheckDecision.Invalid("sha256")
-        val cert = res.signingCertificateSha256?.lowercase()?.takeIf { HEX64.matches(it) }
-            ?: return CheckDecision.Invalid("signingCertificateSha256")
+        val sha = res.sha256?.let { s -> s.lowercase().takeIf { HEX64.matches(it) } ?: return CheckDecision.Invalid("sha256") }
+        val cert = res.signingCertificateSha256?.let { s -> s.lowercase().takeIf { HEX64.matches(it) } ?: return CheckDecision.Invalid("signingCertificateSha256") }
         val size = res.sizeBytes?.takeIf { it > 0 } ?: return CheckDecision.Invalid("sizeBytes")
         val url = res.downloadUrl ?: return CheckDecision.Invalid("downloadUrl missing")
         // APK の取得先は設定した配信ホストに限る（17.2）
@@ -45,16 +46,15 @@ internal object UpdateChecker {
         return CheckDecision.Available(
             UpdateInfo(
                 packageName = pkg,
-                versionCode = res.latestVersionCode,
-                versionName = res.latestVersionName ?: tag.removePrefix("v"),
+                versionCode = code,
+                versionName = res.versionName ?: tag.removePrefix("v"),
                 releaseTag = tag,
-                minSdk = minSdk,
+                minSdk = minSdk ?: 0,
                 targetSdk = res.targetSdk ?: 0,
                 sizeBytes = size,
                 sha256 = sha,
                 signingCertificateSha256 = cert,
                 downloadUrl = url,
-                forceUpdate = res.forceUpdate,
                 publishedAt = res.publishedAt,
                 releaseNotes = res.releaseNotes.orEmpty(),
             ),

@@ -5,15 +5,14 @@ import androidx.annotation.DrawableRes
 /**
  * updater の設定。アプリの Application.onCreate で [Updater.initialize] に渡す。
  *
- * @param baseUrl 配信コントローラーの API ベース URL（例: `https://updates.example.com/api/v1`）。https 必須。
- * @param appId 配信コントローラーに登録したアプリ ID（APPS_CONFIG のキー）。
+ * @param baseUrl 配信 Worker のベース URL（例: `https://updates.example.workers.dev`）。末尾に `/{appId}.json` を足して取りに行く。https 必須。
+ * @param appId 配信 Worker の APP_MAP に登録したアプリ ID（URL の `/{appId}.json`・`/{appId}.apk`）。
  * @param isDebugBuild アプリの `BuildConfig.DEBUG`。true の間は自動更新を一切行わない（6.3）。
  */
 data class UpdaterConfig(
     val baseUrl: String,
     val appId: String,
     val isDebugBuild: Boolean,
-    val channel: String = "stable",
     /** バックグラウンド確認の間隔（15章）。WorkManager の下限は 15 分。 */
     val checkIntervalMinutes: Long = 6 * 60,
     /** 起動時確認の最短間隔（15章）。 */

@@ -69,13 +69,13 @@ versionName はタグ（または入力したバージョン）、versionCode �
 
 ### 自動アップデート
 
-[cloudflare-worker-android-update-platform](https://github.com/harugon/cloudflare-worker-android-update-platform) の配信コントローラー（Cloudflare Workers）から、GitHub Releases の最新版を自動で入れます（`updater` モジュール）。
+[cloudflare-worker-android-update-platform](https://github.com/harugon/cloudflare-worker-android-update-platform) の配信 Worker（Cloudflare Workers）から、GitHub Releases の最新版を自動で入れます（`updater` モジュール）。Worker はビルドをせず、このリポジトリの最新リリースを読んで中継するだけです。
 
-- 使うには、リポジトリの Settings → Secrets and variables → Actions → **Variables** に `MANALOG_UPDATE_BASE_URL`（例：`https://<Worker の名前>.<サブドメイン>.workers.dev/api/v1`）を登録します。手元のビルドでは `./gradlew assembleRelease -Pmanalog.updateBaseUrl=…` で渡します。
+- 使うには、リポジトリの Settings → Secrets and variables → Actions → **Variables** に `MANALOG_UPDATE_BASE_URL`（例：`https://<Worker の名前>.<サブドメイン>.workers.dev`。末尾に `/api/v1` などは付けません）を登録します。アプリは `GET <URL>/manalog.json` で最新版を確かめ、`GET <URL>/manalog.apk`（JSON の `downloadUrl`）でダウンロードします。手元のビルドでは `./gradlew assembleRelease -Pmanalog.updateBaseUrl=…` で渡します。
 - URL を渡さないビルド、debug ビルドでは自動アップデートは動きません。
-- 端末では、設定 → アップデート で端末トークンを登録し、「この提供元のアプリを許可」をオンにします。
-- **通信するのは配信コントローラーだけです。** `app/build.gradle.kts` が URL のホストだけを許す `network_security_config.xml` を作り、ほかの宛先（ML Kit の利用状況ログ送信など）との HTTPS はすべて失敗します。配信コントローラーの `PUBLIC_BASE_URL` を設定する場合も、同じホストにしてください（ダウンロードも同じホストから受け取るため）。
-- 送るのはアプリの版の番号、Android の版、端末トークンだけで、学習記録は送りません。
+- 端末では、設定 → アップデート で「この提供元のアプリを許可」をオンにします。Worker がアクセストークン（`ACCESS_TOKEN`）を求める設定のときだけ、同じ画面でトークンを登録します（`Authorization: Bearer` で送ります）。
+- **通信するのは配信コントローラーだけです。** `app/build.gradle.kts` が URL のホストだけを許す `network_security_config.xml` を作り、ほかの宛先（ML Kit の利用状況ログ送信など）との HTTPS はすべて失敗します。Worker の `BASE_URL` も同じホストにしてください（`downloadUrl` が同じホストでないと拒否します）。
+- 送るのは更新の確認とダウンロードのリクエストと（登録したときだけ）アクセストークンで、学習記録は送りません。端末側では、JSON の `versionCode` が今の版より大きいときだけ更新し、`sha256`・署名証明書が JSON に入っていれば照合し、APK 自身の署名がインストール済みの版と同じことも必ず確かめてから入れます。
 
 ### 署名鍵
 

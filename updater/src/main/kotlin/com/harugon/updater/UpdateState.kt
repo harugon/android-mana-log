@@ -30,7 +30,6 @@ enum class UpdateError {
     NETWORK,
     SERVER,
     UNAUTHORIZED,
-    DISABLED,
     STORAGE,
     VERIFICATION,
     INSTALL,
