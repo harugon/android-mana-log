@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 45
     env:
       # 自動アップデートの配信コントローラー（Settings → Secrets and variables → Actions → Variables）。
-      # 空なら自動アップデートなし・通信なしのビルドになる
+      # 空なら自動アップデートなしのビルドになる
       MANALOG_UPDATE_BASE_URL: ${{ vars.MANALOG_UPDATE_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +63,9 @@ jobs:
         run: ./gradlew --no-daemon lintDebug
 
       - name: リリースAPKをビルド（署名付き）
+        env:
+          # 未設定ならクラッシュ報告なしのビルドになる
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: ./gradlew --no-daemon assembleRelease
 
       - name: 署名を確認
