@@ -21,9 +21,12 @@ import java.time.Instant
  * 当日分をAIで作れていればそれを、なければテンプレート（CheerBank）を返す。
  */
 class CheerService(
-    private val settingsRepository: SettingsRepository,
+    private val store: CheerStore,
     private val generator: CheerGenerator,
 ) {
+    constructor(settingsRepository: SettingsRepository, generator: CheerGenerator) :
+        this(SettingsCheerStore(settingsRepository), generator)
+
     enum class AiState { OFF, UNAVAILABLE, DOWNLOADING, READY, GENERATING, ACTIVE, FAILED }
 
     private val _aiState = MutableStateFlow(AiState.OFF)
@@ -128,13 +131,13 @@ class CheerService(
             _aiState.value = if (hasToday) AiState.ACTIVE else AiState.READY
             return
         }
-        settingsRepository.setCheerAttempt(now)
+        store.recordAttempt(now)
         _aiState.value = AiState.GENERATING
         when (val r = generator.generate(CheerPrompt.SYSTEM, CheerPrompt.build(ctx))) {
             is CheerGenerator.Result.Text -> {
                 val parsed = CheerPrompt.parse(r.text)
                 if (parsed.size >= MIN_ACCEPTED) {
-                    settingsRepository.saveCheerCache(CheerCache(ctx.date.toString(), CheerPrompt.encode(parsed), generator.modelName()))
+                    store.saveCache(CheerCache(ctx.date.toString(), CheerPrompt.encode(parsed), generator.modelName()))
                     _lastError.value = null
                     _aiState.value = AiState.ACTIVE
                 } else {
@@ -150,7 +153,7 @@ class CheerService(
     }
 
     suspend fun disable() {
-        settingsRepository.setAiCheerEnabled(false)
+        store.setEnabled(false)
         _lastError.value = null
         _aiState.value = AiState.OFF
     }
@@ -159,5 +162,27 @@ class CheerService(
         const val RETRY_INTERVAL_MILLIS = 3 * 60 * 60_000L
         /** 採用するために必要な、条件を満たした文の数 */
         const val MIN_ACCEPTED = 4
+    }
+}
+
+/** 応援文の保存先（テストでは偽物に差し替える） */
+interface CheerStore {
+    suspend fun recordAttempt(at: Long)
+    suspend fun saveCache(cache: CheerCache)
+    suspend fun setEnabled(enabled: Boolean)
+}
+
+/** アプリの設定（DataStore）に保存する */
+class SettingsCheerStore(private val repo: SettingsRepository) : CheerStore {
+    override suspend fun recordAttempt(at: Long) {
+        repo.setCheerAttempt(at)
+    }
+
+    override suspend fun saveCache(cache: CheerCache) {
+        repo.saveCheerCache(cache)
+    }
+
+    override suspend fun setEnabled(enabled: Boolean) {
+        repo.setAiCheerEnabled(enabled)
     }
 }

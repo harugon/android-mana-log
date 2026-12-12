@@ -1,10 +1,9 @@
 package com.harugon.manalog.domain.usecase
 
-import android.app.Application
-import androidx.test.core.app.ApplicationProvider
 import com.harugon.manalog.data.ai.CheerGenerator
 import com.harugon.manalog.data.ai.ErrorCodes
-import com.harugon.manalog.data.prefs.SettingsRepository
+import com.harugon.manalog.data.prefs.AppSettings
+import com.harugon.manalog.data.prefs.CheerCache
 import com.harugon.manalog.domain.logic.CheerContext
 import com.harugon.manalog.domain.logic.CheerSituation
 import kotlinx.coroutines.CompletableDeferred
@@ -13,21 +12,25 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.time.LocalDate
 
-/** 端末内 AI の状態の移り変わり（実機の AICore は使わず、偽物の生成器で確かめる） */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [37], application = Application::class)
+/** 端末内 AI の状態の移り変わり（実機の AICore と DataStore は使わず、偽物で確かめる） */
 class CheerServiceTest {
     private val date = LocalDate.of(2026, 12, 12)
     private val ctx = CheerContext(date, 9 * 60, 3, 30, 0, false, 0, true)
     private val now = 1_800_000_000_000L
-    private lateinit var repo: SettingsRepository
+    private val repo = FakeStore()
+
+    /** 保存した内容を AppSettings として読み返せる偽の保存先 */
+    private class FakeStore : CheerStore {
+        var settings = AppSettings(zoneId = "Asia/Tokyo")
+        override suspend fun recordAttempt(at: Long) { settings = settings.copy(cheerLastAttemptAt = at) }
+        override suspend fun saveCache(cache: CheerCache) { settings = settings.copy(cheerCache = cache) }
+        override suspend fun setEnabled(enabled: Boolean) { settings = settings.copy(aiCheerEnabled = enabled) }
+        fun current() = settings
+        fun setAiCheerEnabled(v: Boolean) { settings = settings.copy(aiCheerEnabled = v) }
+    }
 
     private val goodText = """
         1. 朝：おはよう、今日もいっしょに進もうね。
@@ -62,13 +65,6 @@ class CheerServiceTest {
             generations++
             return result
         }
-    }
-
-    @Before
-    fun setUp() = runBlocking {
-        repo = SettingsRepository(ApplicationProvider.getApplicationContext())
-        repo.clearAll()
-        Unit
     }
 
     private fun service(gen: CheerGenerator) = CheerService(repo, gen)
