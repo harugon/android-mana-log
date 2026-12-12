@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 // Kotlin は AGP 9 の内蔵 Kotlin（built-in Kotlin）を使う。
@@ -21,7 +22,7 @@ fun signingValue(env: String, key: String): String? = System.getenv(env)?.takeIf
 val updateBaseUrl: String = (providers.gradleProperty("manalog.updateBaseUrl").orNull
     ?: providers.environmentVariable("MANALOG_UPDATE_BASE_URL").orNull ?: "").trim()
 val manalogUpdateHost: String = if (updateBaseUrl.isEmpty()) "" else {
-    val uri = java.net.URI(updateBaseUrl)
+    val uri = URI(updateBaseUrl)
     require(uri.scheme == "https" && uri.port == -1 && uri.userInfo == null) { "update base URL must be https without port or user info" }
     val host = uri.host.orEmpty().lowercase()
     require(Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$").matches(host)) { "invalid update host: $host" }
