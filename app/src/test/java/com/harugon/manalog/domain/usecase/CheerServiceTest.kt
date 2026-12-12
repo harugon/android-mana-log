@@ -1,0 +1,177 @@
+package com.harugon.manalog.domain.usecase
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import com.harugon.manalog.data.ai.CheerGenerator
+import com.harugon.manalog.data.ai.ErrorCodes
+import com.harugon.manalog.data.prefs.SettingsRepository
+import com.harugon.manalog.domain.logic.CheerContext
+import com.harugon.manalog.domain.logic.CheerSituation
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+
+/** 端末内 AI の状態の移り変わり（実機の AICore は使わず、偽物の生成器で確かめる） */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [37], application = Application::class)
+class CheerServiceTest {
+    private val date = LocalDate.of(2026, 12, 12)
+    private val ctx = CheerContext(date, 9 * 60, 3, 30, 0, false, 0, true)
+    private val now = 1_800_000_000_000L
+    private lateinit var repo: SettingsRepository
+
+    private val goodText = """
+        1. 朝：おはよう、今日もいっしょに進もうね。
+        2. 未学習：まだ間に合うよ、ちょっとのぞいてみよう。
+        3. あと少し：もうすぐゴールだよ、その調子！
+        4. 連続：今日も続けられたら、すてきだね。
+        5. 達成：やったね、今日のゴールに届いたよ！
+    """.trimIndent()
+
+    private class FakeGenerator(
+        var status: CheerGenerator.StatusResult = CheerGenerator.StatusResult(CheerGenerator.Status.AVAILABLE),
+        var download: CheerGenerator.DownloadResult = CheerGenerator.DownloadResult(true),
+        var statusAfterDownload: CheerGenerator.Status? = null,
+        var result: CheerGenerator.Result = CheerGenerator.Result.Failed(null),
+    ) : CheerGenerator {
+        var downloads = 0
+        var generations = 0
+        var gate: CompletableDeferred<Unit>? = null
+
+        override suspend fun status(): CheerGenerator.StatusResult =
+            if (downloads > 0 && statusAfterDownload != null) CheerGenerator.StatusResult(statusAfterDownload!!) else status
+
+        override suspend fun download(): CheerGenerator.DownloadResult {
+            downloads++
+            gate?.await()
+            return download
+        }
+
+        override suspend fun modelName(): String = "nano-test"
+
+        override suspend fun generate(system: String, prompt: String): CheerGenerator.Result {
+            generations++
+            return result
+        }
+    }
+
+    @Before
+    fun setUp() = runBlocking {
+        repo = SettingsRepository(ApplicationProvider.getApplicationContext())
+        repo.clearAll()
+        Unit
+    }
+
+    private fun service(gen: CheerGenerator) = CheerService(repo, gen)
+
+    @Test
+    fun generatesAndSavesTodaysLines() = runBlocking {
+        val gen = FakeGenerator(result = CheerGenerator.Result.Text(goodText))
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
+        val settings = repo.current()
+        assertEquals(date.toString(), settings.cheerCache?.date)
+        assertEquals("おはよう、今日もいっしょに進もうね。", s.line(settings, ctx, CheerSituation.MORNING))
+        assertTrue(s.isAiLine(settings, ctx, CheerSituation.MORNING))
+        assertNull(s.lastError.value)
+    }
+
+    @Test
+    fun downloadsModelThenGenerates() = runBlocking {
+        val gen = FakeGenerator(
+            status = CheerGenerator.StatusResult(CheerGenerator.Status.DOWNLOADABLE),
+            statusAfterDownload = CheerGenerator.Status.AVAILABLE,
+            result = CheerGenerator.Result.Text(goodText),
+        )
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(1, gen.downloads)
+        assertEquals(1, gen.generations)
+        assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
+    }
+
+    @Test
+    fun failedDownloadIsReportedWithReason() = runBlocking {
+        val gen = FakeGenerator(
+            status = CheerGenerator.StatusResult(CheerGenerator.Status.DOWNLOADABLE),
+            download = CheerGenerator.DownloadResult(false, ErrorCodes.DOWNLOAD_FAILED),
+            statusAfterDownload = CheerGenerator.Status.DOWNLOADABLE,
+        )
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.FAILED, s.aiState.value)
+        assertEquals(ErrorCodes.DOWNLOAD_FAILED, s.lastError.value)
+        assertEquals(0, gen.generations)
+    }
+
+    @Test
+    fun unavailableKeepsTheReason() = runBlocking {
+        val gen = FakeGenerator(status = CheerGenerator.StatusResult(CheerGenerator.Status.UNAVAILABLE, ErrorCodes.AICORE_INCOMPATIBLE))
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.UNAVAILABLE, s.aiState.value)
+        assertEquals(ErrorCodes.AICORE_INCOMPATIBLE, s.lastError.value)
+    }
+
+    @Test
+    fun generationFailureFallsBackToTemplates() = runBlocking {
+        val gen = FakeGenerator(result = CheerGenerator.Result.Failed(ErrorCodes.BUSY))
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.FAILED, s.aiState.value)
+        assertEquals(ErrorCodes.BUSY, s.lastError.value)
+        val settings = repo.current()
+        assertTrue(s.line(settings, ctx, CheerSituation.MORNING).isNotBlank())
+        assertTrue(!s.isAiLine(settings, ctx, CheerSituation.MORNING))
+    }
+
+    @Test
+    fun unreadableAnswerIsReported() = runBlocking {
+        val gen = FakeGenerator(result = CheerGenerator.Result.Text("ごめんなさい、うまく作れませんでした。"))
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.FAILED, s.aiState.value)
+        assertEquals(ErrorCodes.UNUSABLE_RESPONSE, s.lastError.value)
+    }
+
+    @Test
+    fun secondCallWhileDownloadingDoesNotQueue() = runBlocking {
+        val gen = FakeGenerator(
+            status = CheerGenerator.StatusResult(CheerGenerator.Status.DOWNLOADABLE),
+            statusAfterDownload = CheerGenerator.Status.AVAILABLE,
+            result = CheerGenerator.Result.Text(goodText),
+        ).apply { gate = CompletableDeferred() }
+        val s = service(gen)
+        val settings = repo.current()
+        val first = async { s.refreshInForeground(settings, ctx, now) }
+        while (gen.downloads == 0) kotlinx.coroutines.yield()
+        // 取得待ちの間に画面を開き直しても、もう一度取得を頼んだり待たされたりしない
+        s.refreshInForeground(settings, ctx, now, force = true)
+        assertEquals(1, gen.downloads)
+        assertEquals(CheerService.AiState.DOWNLOADING, s.aiState.value)
+        gen.gate!!.complete(Unit)
+        first.await()
+        assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
+        assertEquals(1, gen.generations)
+    }
+
+    @Test
+    fun disabledDoesNothing() = runBlocking {
+        repo.setAiCheerEnabled(false)
+        val gen = FakeGenerator(result = CheerGenerator.Result.Text(goodText))
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.OFF, s.aiState.value)
+        assertEquals(0, gen.generations)
+    }
+}

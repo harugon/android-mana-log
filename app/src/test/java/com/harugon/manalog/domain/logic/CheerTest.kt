@@ -34,6 +34,25 @@ class CheerTest {
     }
 
     @Test
+    fun parseToleratesNumbersBulletsAndBrackets() {
+        val raw = """
+            1. 朝：おはよう、今日もいっしょにいこう！
+            (2) 未学習：まだ間に合うよ、のぞいてみよう！
+            ③ あと少し：もうすぐゴールだよ、その調子！
+            - **連続**：今日も続けられたらすてきだね。
+            **達成：**やったね、今日のゴールに届いたよ！
+            【夜】：今日もおつかれさま、ゆっくり休もうね。
+        """.trimIndent()
+        val parsed = CheerPrompt.parse(raw)
+        assertEquals("おはよう、今日もいっしょにいこう！", parsed[CheerSituation.MORNING])
+        assertEquals("まだ間に合うよ、のぞいてみよう！", parsed[CheerSituation.NOT_STARTED])
+        assertEquals("もうすぐゴールだよ、その調子！", parsed[CheerSituation.GOAL_REMAINING])
+        assertEquals("今日も続けられたらすてきだね。", parsed[CheerSituation.STREAK_KEEP])
+        assertEquals("やったね、今日のゴールに届いたよ！", parsed[CheerSituation.ACHIEVEMENT])
+        assertEquals("今日もおつかれさま、ゆっくり休もうね。", parsed[CheerSituation.HOME_NIGHT])
+    }
+
+    @Test
     fun lengthLimit() {
         assertFalse(CheerPrompt.isAcceptable("あ".repeat(CheerPrompt.MAX_LENGTH + 1)))
         assertFalse(CheerPrompt.isAcceptable("やあ"))

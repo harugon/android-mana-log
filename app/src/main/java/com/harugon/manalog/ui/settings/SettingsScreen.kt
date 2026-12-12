@@ -186,6 +186,20 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
                             com.harugon.manalog.domain.usecase.CheerService.AiState.FAILED -> "作成できませんでした（用意したひとことを使用中）"
                         },
                     )
+                    val aiError by vm.aiCheerError.collectAsStateWithLifecycle()
+                    val reason = com.harugon.manalog.data.ai.ErrorCodes.describe(aiError)
+                    if (reason != null && aiState in setOf(
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.UNAVAILABLE,
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.DOWNLOADING,
+                            com.harugon.manalog.domain.usecase.CheerService.AiState.FAILED,
+                        )
+                    ) {
+                        Text(
+                            reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     val canRegenerate = aiState in setOf(
                         com.harugon.manalog.domain.usecase.CheerService.AiState.READY,
                         com.harugon.manalog.domain.usecase.CheerService.AiState.ACTIVE,

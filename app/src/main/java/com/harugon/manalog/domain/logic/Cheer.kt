@@ -224,6 +224,7 @@ object CheerPrompt {
             appendLine("- 親しみのある話し言葉（「〜だよ」「〜しよう」など）")
             appendLine("- ユーザーを責めない、プレッシャーをかけない")
             appendLine("- 数字・時刻・絵文字は使わない")
+            appendLine("- 行の先頭に番号や記号を付けない")
             appendLine("出力は次の形式の行だけにして、説明は書かないでください。")
             CheerSituation.entries.forEach { appendLine("${it.label}：") }
         }.trim()
@@ -233,17 +234,22 @@ object CheerPrompt {
     fun parse(raw: String): Map<CheerSituation, String> {
         val out = LinkedHashMap<CheerSituation, String>()
         raw.lineSequence().forEach { line0 ->
-            val line = line0.trim().trimStart('-', '・', '*', ' ')
+            // 行頭の箇条書き・番号（「- 」「1. 」「(1)」「①」など）は読み飛ばす
+            val line = line0.trim().replace(LEADING_MARK, "")
             val idx = line.indexOfFirst { it == '：' || it == ':' }
             if (idx <= 0) return@forEach
-            val situation = CheerSituation.byLabel(line.substring(0, idx).replace("*", "")) ?: return@forEach
+            val label = line.substring(0, idx).replace("*", "").trim().trim('【', '】', '「', '」', '[', ']', '#', ' ')
+            val situation = CheerSituation.byLabel(label) ?: return@forEach
             val text = clean(line.substring(idx + 1))
             if (situation !in out && isAcceptable(text)) out[situation] = text
         }
         return out
     }
 
-    fun clean(s: String): String = s.trim().trim('「', '」', '"', '“', '”', '『', '』', ' ').trim()
+    /** 行頭の記号・番号。Gemini Nano は指定した形式に番号や箇条書きを付けて返すことがある */
+    private val LEADING_MARK = Regex("^[\\s\\-・*•#>]*(?:[(（]?[0-9０-９]{1,2}[).）．、]|[①-⑳])?[\\s\\-・*•]*")
+
+    fun clean(s: String): String = s.trim().trim('「', '」', '"', '“', '”', '『', '』', '*', ' ').trim()
 
     fun isAcceptable(text: String): Boolean {
         if (text.length !in MIN_LENGTH..MAX_LENGTH) return false
