@@ -5,9 +5,11 @@ plugins {
 
 android {
     namespace = "com.harugon.updater"
+    // 組み込むアプリが Android 17 のマイナー SDK 37.1 でコンパイルしていても使えるよう、37.1 に合わせる
+    // （37.2 の API は使っていない。ライブラリの compileSdk はアプリ以下にする必要がある）
     compileSdk {
         version = release(37) {
-            minorApiLevel = 2
+            minorApiLevel = 1
         }
     }
 
