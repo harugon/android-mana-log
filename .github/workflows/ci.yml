@@ -63,14 +63,14 @@ jobs:
         run: ./gradlew --no-daemon lintDebug
 
       - name: リリースAPKをビルド（署名付き）
-              if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         env:
           # 未設定ならクラッシュ報告なしのビルドになる
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: ./gradlew --no-daemon assembleRelease
 
       - name: 署名を確認
-              if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
@@ -80,7 +80,7 @@ jobs:
           cp "$APK" "dist/manalog-${{ steps.version.outputs.name }}.apk"
 
       - name: APK をアップロード
-              if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: manalog-apk-${{ steps.version.outputs.name }}
