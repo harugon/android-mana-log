@@ -2,9 +2,9 @@
 
 今日も、少しだけ前へ。
 
-選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。データは端末内だけに保存し、外部送信しません。インターネットとの通信は自動アップデートで更新の配信サーバーとやり取りするときだけに使い、ほかの宛先とは通信できないようにしています。
+選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。学習記録は端末内に保存します。設定したビルドでは、自動アップデートの通信と Sentry へのクラッシュ報告を行います。
 
-- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.11、改訂履歴あり）
+- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.12、改訂履歴あり）
 - applicationId：`com.harugon.manalog.app`
 - 対応OS：Android 17（API 37）以上
 
@@ -56,7 +56,7 @@
 
 ## CI / リリース（GitHub Actions）
 
-`.github/workflows/ci.yml` で、プルリクエストごと（と手動実行）に **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。ブランチへの push だけでは動きません。
+`.github/workflows/ci.yml` で、main への push・プルリクエストごと（と手動実行）に **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。作業ブランチへの push だけでは動きません。
 
 リリース（GitHub Releases に APK・`SHA256SUMS.txt`・`update.json` を添付）は `.github/workflows/release.yml` が、次のどちらかで作成します。
 
@@ -67,6 +67,12 @@ versionName はタグ（または入力したバージョン）、versionCode �
 
 リリースは下書きで作り、添付が3つそろってから公開します。公開済みの最新リリースより versionCode が小さいとき、APK の署名が下の証明書と違うときは公開しません。
 
+### クラッシュ報告（任意）
+
+リリースビルドで Sentry を使う場合は、手元の `local.properties` に `sentry.dsn` を設定するか、環境変数 `SENTRY_DSN` を渡します。両方ある場合は `local.properties` が優先されます。GitHub Actions では Settings → Secrets and variables → Actions → **Secrets** に `SENTRY_DSN` を登録します。未設定の場合と debug ビルドでは報告しません。
+
+有効な場合、クラッシュ情報（例外やスタックトレース、端末・アプリの情報を含む）が Sentry に送られます。個人情報の自動送信とパフォーマンス計測は無効です。エラーの内容によってはデータが含まれる可能性があります。
+
 ### 自動アップデート
 
 [cloudflare-worker-android-update-platform](https://github.com/harugon/cloudflare-worker-android-update-platform) の配信 Worker（Cloudflare Workers）から、GitHub Releases の最新版を自動で入れます（`updater` モジュール）。Worker はビルドをせず、このリポジトリの最新リリースを読んで中継するだけです。
@@ -74,7 +80,7 @@ versionName はタグ（または入力したバージョン）、versionCode �
 - 使うには、リポジトリの Settings → Secrets and variables → Actions → **Variables** に `MANALOG_UPDATE_BASE_URL`（例：`https://<Worker の名前>.<サブドメイン>.workers.dev`。末尾に `/api/v1` などは付けません）を登録します。アプリは `GET <URL>/manalog.json` で最新版を確かめ、`GET <URL>/manalog.apk`（JSON の `downloadUrl`）でダウンロードします。手元のビルドでは `./gradlew assembleRelease -Pmanalog.updateBaseUrl=…` で渡します。
 - URL を渡さないビルド、debug ビルドでは自動アップデートは動きません。
 - 端末では、設定 → アップデート で「この提供元のアプリを許可」をオンにします。Worker がアクセストークン（`ACCESS_TOKEN`）を求める設定のときだけ、同じ画面でトークンを登録します（`Authorization: Bearer` で送ります）。
-- **通信するのは配信コントローラーだけです。** `app/build.gradle.kts` が URL のホストだけを許す `network_security_config.xml` を作り、ほかの宛先（ML Kit の利用状況ログ送信など）との HTTPS はすべて失敗します。Worker の `BASE_URL` も同じホストにしてください（`downloadUrl` が同じホストでないと拒否します）。
+- **通信先は設定された配信コントローラーと Sentry のホストです。** `app/build.gradle.kts` がそれぞれのホストだけを許す `network_security_config.xml` を作り、ほかの宛先（ML Kit の利用状況ログ送信など）との HTTPS はすべて失敗します。Worker の `BASE_URL` も同じホストにしてください（`downloadUrl` が同じホストでないと拒否します）。
 - 送るのは更新の確認とダウンロードのリクエストと（登録したときだけ）アクセストークンで、学習記録は送りません。端末側では、JSON の `versionCode` が今の版より大きいときだけ更新し、`sha256`・署名証明書が JSON に入っていれば照合し、APK 自身の署名がインストール済みの版と同じことも必ず確かめてから入れます。
 
 ### 署名鍵

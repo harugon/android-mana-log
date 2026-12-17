@@ -1,10 +1,12 @@
-# プルリクエストごと（と手動実行）に、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
+# main への push・プルリクエストごとに、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
+# 作業ブランチへの push だけでは走らせない（Actions の無料分を節約するため）。
 # APK とテストレポート・スクリーンショットを Artifacts に保存する。
 # GitHub Releases への公開は release.yml（v* タグ・手動実行）で行う。CI はリポジトリを読むだけ。
 name: CI
 
-# ブランチへの push だけでは動かさない（Actions の実行を必要なときに絞るため）
 on:
+  push:
+    branches: ["main"]
   pull_request:
   workflow_dispatch:
 
@@ -22,7 +24,7 @@ jobs:
     timeout-minutes: 45
     env:
       # 自動アップデートの配信コントローラー（Settings → Secrets and variables → Actions → Variables）。
-      # 空なら自動アップデートなし・通信なしのビルドになる
+      # 空なら自動アップデートなしのビルドになる
       MANALOG_UPDATE_BASE_URL: ${{ vars.MANALOG_UPDATE_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
@@ -61,9 +63,14 @@ jobs:
         run: ./gradlew --no-daemon lintDebug
 
       - name: リリースAPKをビルド（署名付き）
+        if: github.event_name != 'pull_request'
+        env:
+          # 未設定ならクラッシュ報告なしのビルドになる
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: ./gradlew --no-daemon assembleRelease
 
       - name: 署名を確認
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
@@ -73,6 +80,7 @@ jobs:
           cp "$APK" "dist/manalog-${{ steps.version.outputs.name }}.apk"
 
       - name: APK をアップロード
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: manalog-apk-${{ steps.version.outputs.name }}

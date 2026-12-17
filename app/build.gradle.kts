@@ -29,30 +29,46 @@ val manalogUpdateHost: String = if (updateBaseUrl.isEmpty()) "" else {
     host
 }
 
+// ローカル設定を優先し、なければ CI の環境変数を使う。空ならクラッシュ報告しない
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val sentryDsn = (localProps.getProperty("sentry.dsn") ?: providers.environmentVariable("SENTRY_DSN").orNull ?: "").trim()
+val sentryDsnHost = if (sentryDsn.isEmpty()) "" else {
+    val uri = URI(sentryDsn)
+    val host = uri.host.orEmpty().lowercase()
+    require(uri.scheme == "https" && uri.port == -1 && Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$").matches(host)) {
+        "Sentry DSN must use https and a valid host without a port"
+    }
+    host
+}
+fun buildConfigString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\""
+
 /**
- * 通信してよい宛先を、自動アップデートの配信コントローラーだけにする（network_security_config.xml を作る）。
+ * 通信してよい宛先を、配信コントローラーと Sentry のホストに絞る（network_security_config.xml を作る）。
  *
  * base-config の信頼する証明書を空にするので、ほかの宛先との暗号化通信（HTTPS）はすべて失敗する。
  * 暗号化しない通信（HTTP）も許さない。ML Kit などのライブラリが INTERNET 権限で送ろうとしても届かない。
- * 配信コントローラーの URL がないビルドでは、どこへも通信できない。
+ * どちらの設定もないビルドでは、どこへも通信できない。
  */
 abstract class UpdateNetworkConfigTask : DefaultTask() {
     @get:Input abstract val updateHost: Property<String>
+    @get:Input abstract val sentryHost: Property<String>
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction
     fun write() {
         val dir = outputDir.get().asFile.resolve("xml")
         dir.mkdirs()
-        val host = updateHost.get()
-        val domain = if (host.isEmpty()) "" else """
-    <!-- 自動アップデートの配信コントローラーだけ、端末に入っている証明書を信頼する -->
+        val domains = listOf(updateHost.get(), sentryHost.get()).filter { it.isNotEmpty() }.distinct().joinToString("") { host -> """
+    <!-- 設定されたホストだけ、端末に入っている証明書を信頼する -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">$host</domain>
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>
-    </domain-config>"""
+    </domain-config>""" }
         dir.resolve("network_security_config.xml").writeText(
             """<?xml version="1.0" encoding="utf-8"?>
 <!-- app/build.gradle.kts の UpdateNetworkConfigTask が作る（手で直さない） -->
@@ -60,7 +76,7 @@ abstract class UpdateNetworkConfigTask : DefaultTask() {
     <!-- ほかの宛先は信頼する証明書がないので、暗号化通信がすべて失敗する -->
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors />
-    </base-config>$domain
+    </base-config>$domains
 </network-security-config>
 """
         )
@@ -87,7 +103,8 @@ android {
         versionCode = ciVersionCode ?: 1
         versionName = ciVersionName ?: "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "UPDATE_BASE_URL", "\"$updateBaseUrl\"")
+        buildConfigField("String", "UPDATE_BASE_URL", buildConfigString(updateBaseUrl))
+        buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
         // 配信 Worker の APP_MAP に登録したアプリ ID（/manalog.json・/manalog.apk の manalog）
         buildConfigField("String", "UPDATE_APP_ID", "\"manalog\"")
     }
@@ -117,6 +134,8 @@ android {
             // debug ビルド（単体テスト含む）には配信 URL を入れない。入れると起動時に WorkManager を触り、
             // WorkManager を自前で初期化するテストが落ちる（MANALOG_UPDATE_BASE_URL を設定したとき）
             buildConfigField("String", "UPDATE_BASE_URL", "\"\"")
+            // 単体・画面テストでも Sentry を初期化しない
+            buildConfigField("String", "SENTRY_DSN", "\"\"")
         }
     }
     compileOptions {
@@ -150,6 +169,7 @@ androidComponents {
     onVariants { variant ->
         val task = tasks.register<UpdateNetworkConfigTask>("generate${variant.name.replaceFirstChar { it.uppercase() }}NetworkConfig") {
             updateHost.set(manalogUpdateHost)
+            sentryHost.set(if (variant.buildType == "debug") "" else sentryDsnHost)
         }
         variant.sources.res?.addGeneratedSourceDirectory(task, UpdateNetworkConfigTask::outputDir)
     }
@@ -169,6 +189,7 @@ ksp {
 }
 
 dependencies {
+    implementation(libs.sentry.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

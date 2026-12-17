@@ -13,8 +13,9 @@
     <!-- 勉強タイマーの「集中・休憩の終わり」を時間ぴったりに知らせる（ユーザーが許可した場合のみ。
          許可がなくても動作し、お知らせが少し遅れることがある） -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- INTERNET権限は自動アップデートだけに使う（updater モジュールが追加する）。
-         通信先は network_security_config で自動アップデートの配信コントローラーだけに絞り、
+    <!-- INTERNET権限は updater モジュールが追加する。
+         通信先は network_security_config で自動アップデートの配信コントローラーと、
+         任意の Sentry クラッシュレポートホスト（SENTRY_DSN で指定、release ビルドのみ）に絞り、
          ほかの宛先（ML Kit の利用状況ログ送信など）との通信はすべて失敗させる。
          利用時間・アプリ情報・記録は外部に送信しない。
          Gemini Nano のモデル取得と推論はシステムの AICore が行い、入力・出力は端末内で処理される -->
@@ -41,6 +42,9 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ManaLog">
+
+        <!-- ContentProvider による自動初期化を止め、DSN がある場合だけ Application で初期化する -->
+        <meta-data android:name="io.sentry.auto-init" android:value="false" />
 
         <activity
             android:name=".MainActivity"
