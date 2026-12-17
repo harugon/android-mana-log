@@ -211,7 +211,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // 自動アップデート（配信コントローラーの URL を渡したビルドだけで動く）
     implementation(project(":updater"))
-    // 端末内 Gemini Nano（ML Kit GenAI Prompt API）。Kotlin 2.2 と互換のある beta4 を使用
+    // 端末内 Gemini Nano（ML Kit GenAI Prompt API）。1.0.0（正式版）は Kotlin 2.0 以上で使える
     implementation(libs.mlkit.genai.prompt)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

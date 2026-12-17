@@ -1,6 +1,7 @@
 package com.harugon.manalog.domain.usecase
 
-import com.harugon.manalog.data.ai.NanoCheerGenerator
+import com.harugon.manalog.data.ai.CheerGenerator
+import com.harugon.manalog.data.ai.ErrorCodes
 import com.harugon.manalog.data.prefs.AppSettings
 import com.harugon.manalog.data.prefs.CheerCache
 import com.harugon.manalog.data.prefs.SettingsRepository
@@ -13,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 
 /**
@@ -21,13 +21,20 @@ import java.time.Instant
  * 当日分をAIで作れていればそれを、なければテンプレート（CheerBank）を返す。
  */
 class CheerService(
-    private val settingsRepository: SettingsRepository,
-    private val generator: NanoCheerGenerator,
+    private val store: CheerStore,
+    private val generator: CheerGenerator,
 ) {
+    constructor(settingsRepository: SettingsRepository, generator: CheerGenerator) :
+        this(SettingsCheerStore(settingsRepository), generator)
+
     enum class AiState { OFF, UNAVAILABLE, DOWNLOADING, READY, GENERATING, ACTIVE, FAILED }
 
     private val _aiState = MutableStateFlow(AiState.OFF)
     val aiState: StateFlow<AiState> = _aiState.asStateFlow()
+
+    /** 直近の失敗の理由（ML Kit のエラー番号など）。設定画面に表示する。成功したら消す */
+    private val _lastError = MutableStateFlow<Int?>(null)
+    val lastError: StateFlow<Int?> = _lastError.asStateFlow()
     private val mutex = Mutex()
 
     fun context(
@@ -69,59 +76,85 @@ class CheerService(
 
     /**
      * 画面表示中（アプリが前面）に呼ぶ。当日分がなければ Gemini Nano で作って保存する。
-     * 失敗が続かないよう、試行は3時間に1回まで。
+     * - モデルが未取得なら AICore に取得を頼み、終わればそのまま作る。
+     * - すでに別の呼び出しが動いているとき（モデルの取得待ちなど）は何もしない（待ち行列を作らない）。
+     * - 失敗が続かないよう、試行は3時間に1回まで（force のときを除く）。
      */
-    suspend fun refreshInForeground(settings: AppSettings, ctx: CheerContext, now: Long, force: Boolean = false) = mutex.withLock {
+    suspend fun refreshInForeground(settings: AppSettings, ctx: CheerContext, now: Long, force: Boolean = false) {
         if (!settings.aiCheerEnabled) {
             _aiState.value = AiState.OFF
-            return@withLock
+            return
         }
+        if (!mutex.tryLock()) return
+        try {
+            refreshLocked(settings, ctx, now, force)
+        } finally {
+            mutex.unlock()
+        }
+    }
+
+    private suspend fun refreshLocked(settings: AppSettings, ctx: CheerContext, now: Long, force: Boolean) {
         val hasToday = settings.cheerCache?.date == ctx.date.toString()
-        when (generator.status()) {
-            NanoCheerGenerator.Status.UNAVAILABLE -> {
+        val status = generator.status()
+        when (status.status) {
+            CheerGenerator.Status.UNAVAILABLE -> {
+                _lastError.value = status.errorCode
                 _aiState.value = AiState.UNAVAILABLE
-                return@withLock
+                return
             }
-            NanoCheerGenerator.Status.DOWNLOADING -> {
+            CheerGenerator.Status.DOWNLOADING -> {
                 _aiState.value = AiState.DOWNLOADING
-                return@withLock
+                return
             }
-            NanoCheerGenerator.Status.DOWNLOADABLE -> {
+            CheerGenerator.Status.DOWNLOADABLE -> {
                 _aiState.value = AiState.DOWNLOADING
-                if (!generator.download()) {
-                    _aiState.value = AiState.DOWNLOADING
-                    return@withLock
+                val d = generator.download()
+                if (!d.completed) {
+                    // 取得に失敗したか、まだ終わっていない。次に画面を開いたときにまた確かめる
+                    val after = generator.status().status
+                    if (after != CheerGenerator.Status.AVAILABLE) {
+                        _lastError.value = d.errorCode
+                        _aiState.value = if (d.errorCode != null) AiState.FAILED else AiState.DOWNLOADING
+                        return
+                    }
                 }
             }
-            NanoCheerGenerator.Status.AVAILABLE -> Unit
+            CheerGenerator.Status.AVAILABLE -> Unit
         }
         if (hasToday && !force) {
+            _lastError.value = null
             _aiState.value = AiState.ACTIVE
-            return@withLock
+            return
         }
         val last = settings.cheerLastAttemptAt
         if (!force && last != null && now - last < RETRY_INTERVAL_MILLIS && now >= last) {
             _aiState.value = if (hasToday) AiState.ACTIVE else AiState.READY
-            return@withLock
+            return
         }
-        settingsRepository.setCheerAttempt(now)
+        store.recordAttempt(now)
         _aiState.value = AiState.GENERATING
         when (val r = generator.generate(CheerPrompt.SYSTEM, CheerPrompt.build(ctx))) {
-            is NanoCheerGenerator.Result.Text -> {
+            is CheerGenerator.Result.Text -> {
                 val parsed = CheerPrompt.parse(r.text)
                 if (parsed.size >= MIN_ACCEPTED) {
-                    settingsRepository.saveCheerCache(CheerCache(ctx.date.toString(), CheerPrompt.encode(parsed), generator.modelName()))
+                    store.saveCache(CheerCache(ctx.date.toString(), CheerPrompt.encode(parsed), generator.modelName()))
+                    _lastError.value = null
                     _aiState.value = AiState.ACTIVE
                 } else {
+                    _lastError.value = ErrorCodes.UNUSABLE_RESPONSE
                     _aiState.value = if (hasToday) AiState.ACTIVE else AiState.FAILED
                 }
             }
-            is NanoCheerGenerator.Result.Failed -> _aiState.value = if (hasToday) AiState.ACTIVE else AiState.FAILED
+            is CheerGenerator.Result.Failed -> {
+                _lastError.value = r.errorCode
+                _aiState.value = if (hasToday) AiState.ACTIVE else AiState.FAILED
+            }
         }
     }
 
     suspend fun disable() {
-        settingsRepository.setAiCheerEnabled(false)
+        store.setEnabled(false)
+        _lastError.value = null
         _aiState.value = AiState.OFF
     }
 
@@ -129,5 +162,27 @@ class CheerService(
         const val RETRY_INTERVAL_MILLIS = 3 * 60 * 60_000L
         /** 採用するために必要な、条件を満たした文の数 */
         const val MIN_ACCEPTED = 4
+    }
+}
+
+/** 応援文の保存先（テストでは偽物に差し替える） */
+interface CheerStore {
+    suspend fun recordAttempt(at: Long)
+    suspend fun saveCache(cache: CheerCache)
+    suspend fun setEnabled(enabled: Boolean)
+}
+
+/** アプリの設定（DataStore）に保存する */
+class SettingsCheerStore(private val repo: SettingsRepository) : CheerStore {
+    override suspend fun recordAttempt(at: Long) {
+        repo.setCheerAttempt(at)
+    }
+
+    override suspend fun saveCache(cache: CheerCache) {
+        repo.saveCheerCache(cache)
+    }
+
+    override suspend fun setEnabled(enabled: Boolean) {
+        repo.setAiCheerEnabled(enabled)
     }
 }

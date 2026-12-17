@@ -34,6 +34,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -44,7 +45,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.TimeZone
 
 /**
@@ -60,7 +60,8 @@ class GrowthScreenshotTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
-    private val zone = ZoneId.of("Asia/Tokyo")
+    // 実行した時刻によって流れが変わらないよう、今が昼になる時差で動かす
+    private val zone = daytimeZone()
     private val outDir = File(System.getProperty("manalog.screenshotDir") ?: "build/screenshots").apply { mkdirs() }
     private lateinit var scenario: ActivityScenario<MainActivity>
 
@@ -71,6 +72,12 @@ class GrowthScreenshotTest {
             RuntimeEnvironment.getApplication(),
             androidx.work.Configuration.Builder().setExecutor(androidx.work.testing.SynchronousExecutor()).build(),
         )
+    }
+
+    /** 途中で失敗しても画面を閉じる（開いたままだと、次のテストの画面と状態を取り合う） */
+    @After
+    fun tearDown() {
+        if (::scenario.isInitialized) runCatching { scenario.close() }
     }
 
     // ---------- 絵の一覧 ----------

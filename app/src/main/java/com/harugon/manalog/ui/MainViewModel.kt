@@ -84,6 +84,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val aiCheerState = container.cheerService.aiState
+    val aiCheerError = container.cheerService.lastError
 
     // ---- ともしび育成・学習の森 ----
 
@@ -209,11 +210,12 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 container.syncUseCase.sync(evaluateNotifications = evaluateNotifications)
                 nowOverride.value = System.currentTimeMillis()
-                refreshCheer()
             } catch (_: Exception) {
             } finally {
                 _syncing.value = false
             }
+            // 計測の取得に失敗しても、ひとことの準備は進める（前面にいる今しか AI を使えないため）
+            refreshCheer()
         }
     }
 
