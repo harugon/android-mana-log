@@ -1,6 +1,6 @@
 # main への push・プルリクエストごとに、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
 # 作業ブランチへの push だけでは走らせない（Actions の無料分を節約するため）。
-# APK とテストレポート・スクリーンショットを Artifacts に保存する。
+# APK とテストレポート・スクリーンショットを Artifacts に保存する（保存容量の節約のため APK は3日、レポートは1日で消える）。
 # GitHub Releases への公開は release.yml（v* タグ・手動実行）で行う。CI はリポジトリを読むだけ。
 name: CI
 
@@ -86,6 +86,8 @@ jobs:
           name: manalog-apk-${{ steps.version.outputs.name }}
           path: dist/*.apk
           if-no-files-found: error
+          # 試すのは最新の APK だけなので短く残す（正式版は release.yml で Releases に載る）
+          retention-days: 3
 
       - name: テストレポート・スクリーンショットをアップロード
         if: always()
@@ -97,3 +99,5 @@ jobs:
             app/build/screenshots/
             updater/build/reports/
           if-no-files-found: ignore
+          # スクリーンショットが重く Actions の保存容量を圧迫するので、1日で消す
+          retention-days: 1
