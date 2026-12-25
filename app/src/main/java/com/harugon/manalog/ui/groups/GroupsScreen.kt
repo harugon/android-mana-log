@@ -20,10 +20,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,17 +65,17 @@ import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionHeader
 import com.harugon.manalog.ui.settings.GoalPicker
 
-/** 学習グループの色 */
+/** 学習グループの色。白いカードの上でも、暗いカードの上でも見分けられる明るさにそろえる */
 object GroupColors {
     val keys = listOf("green", "orange", "blue", "purple", "pink", "teal")
 
     fun of(key: String): Color = when (key) {
-        "orange" -> Color(0xFFF08A24)
-        "blue" -> Color(0xFF3B7DD8)
-        "purple" -> Color(0xFF7E57C2)
-        "pink" -> Color(0xFFE0607E)
-        "teal" -> Color(0xFF1E9A9A)
-        else -> Color(0xFF27865D)
+        "orange" -> Color(0xFFD97A33)
+        "blue" -> Color(0xFF5488CC)
+        "purple" -> Color(0xFF8F75C6)
+        "pink" -> Color(0xFFD66D88)
+        "teal" -> Color(0xFF3F9695)
+        else -> Color(0xFF479166)
     }
 
     fun label(key: String): String = when (key) {
@@ -107,7 +107,7 @@ fun GroupsScreen(vm: MainViewModel, onBack: () -> Unit, onEdit: (Long?) -> Unit)
         topBar = {
             TopAppBar(
                 title = { Text("学習グループ") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "戻る") } },
             )
         },
     ) { padding ->
@@ -154,14 +154,14 @@ fun GroupsScreen(vm: MainViewModel, onBack: () -> Unit, onEdit: (Long?) -> Unit)
                         Text("今日 ${Format.minutesShort(gs.seconds)}", style = MaterialTheme.typography.labelMedium)
                         if (gs.achieved) {
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Filled.Check, contentDescription = "達成", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Check, contentDescription = "達成", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         }
                     }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
                 }
             }
             OutlinedButton(onClick = { onEdit(null) }, modifier = Modifier.padding(16.dp)) {
-                Icon(Icons.Outlined.Add, contentDescription = null)
+                Icon(Icons.Rounded.Add, contentDescription = null)
                 Spacer(Modifier.width(4.dp))
                 Text("グループを追加")
             }
@@ -224,7 +224,7 @@ fun GroupEditScreen(vm: MainViewModel, groupId: Long?, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(if (existing == null) "グループを追加" else "グループを編集") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "戻る") } },
             )
         },
         bottomBar = {
@@ -269,7 +269,7 @@ fun GroupEditScreen(vm: MainViewModel, groupId: Long?, onBack: () -> Unit) {
                             .semantics { contentDescription = GroupColors.label(key) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (isSel) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White)
+                        if (isSel) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White)
                     }
                 }
             }

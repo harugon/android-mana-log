@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,7 +66,7 @@ internal fun GettingStartedCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, contentDescription = "はじめの一歩を閉じる") }
+            IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "はじめの一歩を閉じる") }
         }
         Spacer(Modifier.height(8.dp))
         WavyProgressBar(progress = { ratio })
@@ -106,7 +106,7 @@ private fun StepRow(step: Step, done: Boolean, isNext: Boolean, action: Pair<Str
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            if (done) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
             contentDescription = null,
             tint = iconColor,
             modifier = Modifier.size(24.dp),

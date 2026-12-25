@@ -104,7 +104,7 @@ object WidgetUpdater {
         setProgressBar(R.id.widget_progress, 100, percent, false)
         setColorStateList(
             R.id.widget_progress, "setProgressTintList",
-            android.content.res.ColorStateList.valueOf(context.getColor(if (d.achieved) R.color.brand_green else R.color.brand_orange)),
+            android.content.res.ColorStateList.valueOf(context.getColor(if (d.achieved) R.color.widget_achieved else R.color.brand_orange)),
         )
         setTextViewText(R.id.widget_status, statusText(d))
         setOnClickPendingIntent(android.R.id.background, openApp(context))

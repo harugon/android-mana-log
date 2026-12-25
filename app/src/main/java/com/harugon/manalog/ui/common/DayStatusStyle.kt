@@ -25,7 +25,7 @@ fun dayCellColors(d: DayStats): DayCellColors {
         DayStatus.PARTIAL -> DayCellColors(c.partial, c.onPartial)
         DayStatus.TODAY -> DayCellColors(if (d.totalSeconds > 0) c.partial else scheme.surface, scheme.onSurface)
         DayStatus.MISSED -> DayCellColors(c.missed, c.onMissed)
-        DayStatus.REST -> DayCellColors(scheme.secondaryContainer, scheme.onSecondaryContainer)
+        DayStatus.REST -> DayCellColors(scheme.tertiaryContainer, scheme.onTertiaryContainer)
         DayStatus.UNMEASURED -> DayCellColors(scheme.surface, scheme.onSurfaceVariant)
         DayStatus.BEFORE_START -> DayCellColors(Color.Transparent, scheme.outline)
         DayStatus.FUTURE -> DayCellColors(Color.Transparent, scheme.onSurfaceVariant)

@@ -78,7 +78,7 @@ internal fun WeekBarChart(days: List<DayStats>, today: LocalDate) {
                     )
                     Canvas(Modifier.fillMaxWidth().weight(1f)) {
                         val h = size.height
-                        val radius = 8.dp.toPx()
+                        val radius = 12.dp.toPx()
                         drawRoundRect(track, size = Size(size.width, h), cornerRadius = CornerRadius(radius, radius), alpha = 0.35f)
                         val barH = h * (d.totalSeconds.toFloat() / maxSec)
                         val color = if (d.status == DayStatus.ACHIEVED) c.achieved else c.partial
@@ -195,7 +195,7 @@ internal fun StudyHeatmapGrid(days: List<DayStats>, today: LocalDate, onOpenDay:
 @Composable
 private fun HeatCell(d: DayStats, isToday: Boolean, color: (Int) -> Color, onClick: () -> Unit) {
     val level = StudyHeatmap.level(d)
-    val shape = RoundedCornerShape(4.dp)
+    val shape = RoundedCornerShape(5.dp)
     if (level == StudyHeatmap.BLANK) {
         Spacer(Modifier.fillMaxWidth().aspectRatio(1f))
         return
@@ -223,7 +223,7 @@ private fun HeatCell(d: DayStats, isToday: Boolean, color: (Int) -> Color, onCli
 
 @Composable
 private fun HeatSwatch(color: Color, size: Dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(3.dp)).background(color))
+    Box(Modifier.size(size).clip(RoundedCornerShape(4.dp)).background(color))
 }
 
 /** 曜日別の学習時間（学習パターン） */
@@ -238,10 +238,10 @@ internal fun WeekdayBars(byWeekday: Map<DayOfWeek, Long>) {
                 Modifier.weight(1f).fillMaxHeight().clearAndSetSemantics { contentDescription = "${Format.dayOfWeekShort(dow)}曜日 ${Format.duration(v)}" },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val color = if (dow == busiest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                val color = LocalStatusColors.current.achieved.copy(alpha = if (dow == busiest) 1f else 0.45f)
                 Canvas(Modifier.fillMaxWidth().weight(1f)) {
                     val bh = size.height * (v.toFloat() / maxW)
-                    topRoundedBar(color, size.height - bh, bh, 6.dp.toPx())
+                    topRoundedBar(color, size.height - bh, bh, 8.dp.toPx())
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(

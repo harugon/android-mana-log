@@ -4,7 +4,7 @@
 
 選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。学習記録は端末内に保存します。設定したビルドでは、自動アップデートの通信と Sentry へのクラッシュ報告を行います。
 
-- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.12、改訂履歴あり）
+- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.13、改訂履歴あり）
 - applicationId：`com.harugon.manalog.app`
 - 対応OS：Android 17（API 37）以上
 
@@ -104,6 +104,10 @@ app/src/main/java/com/harugon/manalog/
 └── ui                Compose画面（onboarding / home / timer / calendar / analytics / settings / apps / groups / forest / mascot）
     └── common        画面共通の部品（カード・統計タイル・お知らせ・日付の配色・進捗リング・動きと触覚・時計表記・手動記録ダイアログなど）
 ```
+
+## 書体
+
+アプリ内の文字は [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c)（Copyright 2016 The Rounded M+ Project Authors、[SIL Open Font License 1.1](app/src/main/assets/licenses/MPLUSRounded1c-OFL.txt)）です。アプリの大きさを抑えるため、JIS 第1・第2水準の文字に絞った Medium と Bold を `app/src/main/res/font/` に入れています。
 
 ## スクリーンショット
 

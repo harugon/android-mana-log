@@ -23,17 +23,17 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AlarmOn
-import androidx.compose.material.icons.outlined.Autorenew
-import androidx.compose.material.icons.outlined.HourglassBottom
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AlarmOn
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -48,6 +48,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -106,9 +107,9 @@ import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.groups.SubjectChips
 import com.harugon.manalog.ui.mascot.ConfettiOverlay
 import com.harugon.manalog.ui.mascot.MascotCard
+import com.harugon.manalog.ui.theme.LocalStatusColors
 
 /** 休憩中の色 */
-private val BreakColor = Color(0xFF1E9A9A)
 
 /**
  * 勉強タイマー（教科ごと）。ストップウォッチ・ポモドーロ・カウントダウンから選び、
@@ -178,14 +179,14 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
 
     val activeGroupId = display?.groupId ?: groupId
     val accent = activeGroupId?.let { id -> groups.firstOrNull { it.id == id } }?.let { GroupColors.of(it.colorKey) }
-        ?: MaterialTheme.colorScheme.primary
+        ?: LocalStatusColors.current.achieved
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("勉強タイマー", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = { showSettings = true }) { Icon(Icons.Outlined.Tune, contentDescription = "タイマーの設定") }
+                    IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Tune, contentDescription = "タイマーの設定") }
                 },
             )
         },
@@ -327,9 +328,9 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
 private data class ModeItem(val mode: TimerMode, val label: String, val icon: ImageVector, val description: String)
 
 private val modeItems = listOf(
-    ModeItem(TimerMode.POMODORO, "ポモドーロ", Icons.Outlined.Autorenew, "集中と休憩をくり返す"),
-    ModeItem(TimerMode.COUNTDOWN, "タイマー", Icons.Outlined.HourglassBottom, "決めた時間で終わる"),
-    ModeItem(TimerMode.STOPWATCH, "ストップウォッチ", Icons.Outlined.Timer, "止めるまで計る"),
+    ModeItem(TimerMode.POMODORO, "ポモドーロ", Icons.Rounded.Autorenew, "集中と休憩をくり返す"),
+    ModeItem(TimerMode.COUNTDOWN, "タイマー", Icons.Rounded.HourglassBottom, "決めた時間で終わる"),
+    ModeItem(TimerMode.STOPWATCH, "ストップウォッチ", Icons.Rounded.Timer, "止めるまで計る"),
 )
 
 /**
@@ -356,7 +357,10 @@ private fun ModeSelector(selected: TimerMode, onSelect: (TimerMode) -> Unit) {
                     modeItems.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
+                // 選んでいないモードは白い面にして、選んだものだけに色を付ける
                 colors = FilledTonalToggleButtonDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     checkedContainerColor = MaterialTheme.colorScheme.primary,
                     checkedContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
@@ -387,7 +391,7 @@ private fun SubjectSelector(groups: List<StudyGroup>, selected: Long?, onSelect:
             AssistChip(
                 onClick = onAdd,
                 label = { Text("教科を追加") },
-                leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
             )
         }
         if (groups.isEmpty()) {
@@ -454,7 +458,7 @@ private fun TimerDial(
     }
     val ringColor by animateColorAsState(
         when {
-            inBreak -> BreakColor
+            inBreak -> MaterialTheme.colorScheme.tertiary
             state != null && !state.isRunning && !state.isWaitingFocus -> MaterialTheme.colorScheme.outline
             else -> accent
         },
@@ -499,7 +503,7 @@ private fun TimerDial(
             animationSpec = tween(300, easing = LinearEasing),
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.titleSmall, color = if (inBreak) BreakColor else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.titleSmall, color = if (inBreak) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 clock,
                 fontSize = if (clock.length > 5) 50.sp else 60.sp,
@@ -535,7 +539,7 @@ private fun Controls(
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
             state == null -> Button(onClick = onStart, modifier = big.width(220.dp), shapes = shapes, contentPadding = padding) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = iconSize)
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = iconSize)
                 Spacer(iconGap)
                 Text("スタート", style = textStyle)
             }
@@ -546,23 +550,23 @@ private fun Controls(
                 when {
                     state.isRunning && state.phase == TimerPhase.BREAK ->
                         FilledTonalButton(onClick = onSkipBreak, modifier = big, shapes = shapes, contentPadding = padding) {
-                            Icon(Icons.Filled.SkipNext, contentDescription = null, modifier = iconSize)
+                            Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = iconSize)
                             Spacer(iconGap)
                             Text("休憩をスキップ", style = textStyle)
                         }
                     state.isRunning -> FilledTonalButton(onClick = onPause, modifier = big, shapes = shapes, contentPadding = padding) {
-                        Icon(Icons.Filled.Pause, contentDescription = null, modifier = iconSize)
+                        Icon(Icons.Rounded.Pause, contentDescription = null, modifier = iconSize)
                         Spacer(iconGap)
                         Text("一時停止", style = textStyle)
                     }
                     else -> Button(onClick = onResume, modifier = big, shapes = shapes, contentPadding = padding) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = iconSize)
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = iconSize)
                         Spacer(iconGap)
                         Text(if (state.isWaitingFocus && state.round > 0) "次の集中をはじめる" else "再開", style = textStyle)
                     }
                 }
                 OutlinedButton(onClick = onFinish, modifier = big, shapes = shapes, contentPadding = padding) {
-                    Icon(Icons.Filled.Stop, contentDescription = null, modifier = iconSize)
+                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = iconSize)
                     Spacer(iconGap)
                     Text("終了", style = textStyle)
                 }
@@ -605,14 +609,14 @@ private fun IdleOptions(mode: TimerMode, config: TimerConfig, onCountdown: (Int)
 private fun ExactAlarmHint(onOpen: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.AlarmOn, contentDescription = null)
+            Icon(Icons.Rounded.AlarmOn, contentDescription = null)
             Spacer(Modifier.width(12.dp))
             Text(
                 "画面を消していると、終わりのお知らせが少し遅れることがあります。記録される時間は正確です。",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onOpen) { Text("許可する") }
+            TextButton(onClick = onOpen, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) { Text("許可する") }
         }
     }
 }
@@ -670,11 +674,11 @@ private fun MinuteStepper(label: String, value: Int, range: IntRange, step: Int,
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
         IconButton(onClick = { onChange((value - step).coerceAtLeast(range.first)) }, enabled = value > range.first) {
-            Icon(Icons.Outlined.Remove, contentDescription = "${label}を減らす")
+            Icon(Icons.Rounded.Remove, contentDescription = "${label}を減らす")
         }
         Text("$value$unit", fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.width(56.dp))
         IconButton(onClick = { onChange((value + step).coerceAtMost(range.last)) }, enabled = value < range.last) {
-            Icon(Icons.Outlined.Add, contentDescription = "${label}を増やす")
+            Icon(Icons.Rounded.Add, contentDescription = "${label}を増やす")
         }
     }
 }

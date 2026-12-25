@@ -15,24 +15,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingFlat
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingFlat
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.outlined.Whatshot
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,7 +113,7 @@ private fun WeeklyReviewCard(r: WeeklyReview) {
         WeeklyReview.Trend.SAME -> "先週の同じ時期と同じくらいのペースです。"
         WeeklyReview.Trend.NEW -> if (r.totalSeconds > 0) "今週の学習をここにまとめていきます。" else "今週はこれから。まずは5分だけでも。"
     }
-    SectionCard(title = "今週のふりかえり", icon = Icons.Outlined.Insights) {
+    SectionCard(title = "今週のふりかえり", icon = Icons.Rounded.Insights) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -129,15 +129,15 @@ private fun WeeklyReviewCard(r: WeeklyReview) {
         Text(headline, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("学習した日", "${r.learningDays}/${r.elapsedDays}日", Modifier.weight(1f), icon = Icons.Outlined.DateRange)
-            StatTile("達成", "${r.achievedDays}日", Modifier.weight(1f), icon = Icons.Outlined.TaskAlt)
-            StatTile("1日平均", Format.minutesShort(r.averagePerLearningDay), Modifier.weight(1f), icon = Icons.Outlined.Schedule)
+            StatTile("学習した日", "${r.learningDays}/${r.elapsedDays}日", Modifier.weight(1f), icon = Icons.Rounded.DateRange)
+            StatTile("達成", "${r.achievedDays}日", Modifier.weight(1f), icon = Icons.Rounded.TaskAlt)
+            StatTile("1日平均", Format.minutesShort(r.averagePerLearningDay), Modifier.weight(1f), icon = Icons.Rounded.Schedule)
         }
         val best = r.bestDay
         if (best != null && r.learningDays > 1) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.WbSunny, contentDescription = null, tint = LocalStatusColors.current.flame, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = LocalStatusColors.current.flame, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "いちばん学習した日：${Format.dateShort(best)}(${Format.dayOfWeekShort(best.dayOfWeek)}) ${Format.duration(r.bestDaySeconds)}",
@@ -154,9 +154,9 @@ private fun WeeklyReviewCard(r: WeeklyReview) {
 private fun TrendChip(r: WeeklyReview) {
     val scheme = MaterialTheme.colorScheme
     val (icon, container, content, text) = when (r.trend) {
-        WeeklyReview.Trend.UP -> TrendStyle(Icons.AutoMirrored.Filled.TrendingUp, scheme.primaryContainer, scheme.onPrimaryContainer, "+${Format.minutesShort(r.diffSeconds)}")
-        WeeklyReview.Trend.DOWN -> TrendStyle(Icons.AutoMirrored.Filled.TrendingDown, scheme.tertiaryContainer, scheme.onTertiaryContainer, "−${Format.minutesShort(-r.diffSeconds)}")
-        else -> TrendStyle(Icons.AutoMirrored.Filled.TrendingFlat, scheme.surfaceContainerHighest, scheme.onSurfaceVariant, "±0")
+        WeeklyReview.Trend.UP -> TrendStyle(Icons.AutoMirrored.Rounded.TrendingUp, scheme.primaryContainer, scheme.onPrimaryContainer, "+${Format.minutesShort(r.diffSeconds)}")
+        WeeklyReview.Trend.DOWN -> TrendStyle(Icons.AutoMirrored.Rounded.TrendingDown, scheme.secondaryContainer, scheme.onSecondaryContainer, "−${Format.minutesShort(-r.diffSeconds)}")
+        else -> TrendStyle(Icons.AutoMirrored.Rounded.TrendingFlat, scheme.surfaceContainerHighest, scheme.onSurfaceVariant, "±0")
     }
     Row(
         Modifier
@@ -187,13 +187,13 @@ private fun SevenDaysCard(s: StatsBundle) {
     val title = if (weeksAgo == 0) "過去7日間" else "${weeksAgo}週前の7日間"
     SectionCard(
         title = title,
-        icon = Icons.Outlined.BarChart,
+        icon = Icons.Rounded.BarChart,
         action = {
             IconButton(onClick = { weeksAgo++ }, enabled = canGoBack) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前の7日間")
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "前の7日間")
             }
             IconButton(onClick = { weeksAgo-- }, enabled = weeksAgo > 0) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "次の7日間")
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "次の7日間")
             }
         },
     ) {
@@ -214,7 +214,7 @@ private fun HeatmapCard(s: StatsBundle, onOpenDay: (LocalDate) -> Unit) {
     val days = s.heatmapDays
     val learning = days.count { it.totalSeconds > 0 }
     val achieved = days.count { it.achieved }
-    SectionCard(title = "学習の足あと", icon = Icons.Outlined.GridView) {
+    SectionCard(title = "学習の足あと", icon = Icons.Rounded.GridView) {
         Text(
             "直近${StudyHeatmap.WEEKS}週間で${learning}日学習・${achieved}日達成。マスをタップすると、その日の内訳を開きます。",
             style = MaterialTheme.typography.bodySmall,
@@ -231,18 +231,18 @@ private fun Totals(s: StatsBundle) {
     val week = s.calc.days(StudyWeek.startOf(today), today)
     val month = s.calc.days(today.withDayOfMonth(1), today)
     val flame = LocalStatusColors.current.flame
-    SectionCard(title = "合計", icon = Icons.Outlined.CalendarMonth) {
+    SectionCard(title = "合計", icon = Icons.Rounded.CalendarMonth) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("今週", Format.duration(week.sumOf { it.totalSeconds }), Modifier.weight(1f), icon = Icons.Outlined.DateRange)
-            StatTile("今月", Format.duration(month.sumOf { it.totalSeconds }), Modifier.weight(1f), icon = Icons.Outlined.CalendarMonth)
+            StatTile("今週", Format.duration(week.sumOf { it.totalSeconds }), Modifier.weight(1f), icon = Icons.Rounded.DateRange)
+            StatTile("今月", Format.duration(month.sumOf { it.totalSeconds }), Modifier.weight(1f), icon = Icons.Rounded.CalendarMonth)
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("最長記録", "${s.streak.longest}日", Modifier.weight(1f), icon = Icons.Outlined.Whatshot, accent = flame)
-            StatTile("累計達成", "${s.streak.achievedDays}日", Modifier.weight(1f), icon = Icons.Outlined.TaskAlt)
+            StatTile("最長記録", "${s.streak.longest}日", Modifier.weight(1f), icon = Icons.Rounded.Whatshot, accent = flame)
+            StatTile("累計達成", "${s.streak.achievedDays}日", Modifier.weight(1f), icon = Icons.Rounded.TaskAlt)
         }
         Spacer(Modifier.height(8.dp))
-        StatTile("累計学習時間", Format.duration(s.streak.totalSeconds), Modifier.fillMaxWidth(), icon = Icons.Outlined.Schedule)
+        StatTile("累計学習時間", Format.duration(s.streak.totalSeconds), Modifier.fillMaxWidth(), icon = Icons.Rounded.Schedule)
     }
 }
 
@@ -255,7 +255,7 @@ private fun AppBreakdown(s: StatsBundle) {
         .entries.sortedByDescending { it.value.first }
     val manual = days.sumOf { it.manualSeconds }
     val max = maxOf(perApp.maxOfOrNull { it.value.first } ?: 0L, manual, 1L)
-    SectionCard(title = "アプリ別（今月）", icon = Icons.Outlined.Apps) {
+    SectionCard(title = "アプリ別（今月）", icon = Icons.Rounded.Apps) {
         if (perApp.isEmpty() && manual == 0L) {
             Text("まだ記録がありません", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -265,7 +265,7 @@ private fun AppBreakdown(s: StatsBundle) {
 }
 
 @Composable
-private fun BreakdownRow(name: String, seconds: Long, sub: String?, ratio: Float, color: Color = MaterialTheme.colorScheme.primary, leading: (@Composable () -> Unit)? = null) {
+private fun BreakdownRow(name: String, seconds: Long, sub: String?, ratio: Float, color: Color = LocalStatusColors.current.achieved, leading: (@Composable () -> Unit)? = null) {
     Column(Modifier.padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) {
@@ -297,7 +297,7 @@ private fun GroupBreakdown(s: StatsBundle) {
         Triple(g, gd.sumOf { it.seconds }, gd.count { it.achieved })
     }
     val max = maxOf(totals.maxOfOrNull { it.second } ?: 0L, 1L)
-    SectionCard(title = "グループ別（今月）", icon = Icons.Outlined.Category) {
+    SectionCard(title = "グループ別（今月）", icon = Icons.Rounded.Category) {
         totals.forEach { (g, sec, achieved) ->
             BreakdownRow(
                 name = g.name,
@@ -314,7 +314,7 @@ private fun GroupBreakdown(s: StatsBundle) {
 @Composable
 private fun Badges(s: StatsBundle) {
     val flame = LocalStatusColors.current.flame
-    SectionCard(title = "実績バッジ", icon = Icons.Outlined.EmojiEvents) {
+    SectionCard(title = "実績バッジ", icon = Icons.Rounded.EmojiEvents) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             NotificationPlanner.MILESTONES.forEach { m ->
                 val got = s.streak.longest >= m
@@ -328,7 +328,7 @@ private fun Badges(s: StatsBundle) {
                         .clearAndSetSemantics { contentDescription = "${m}日連続達成バッジ、${if (got) "獲得済み" else "未獲得"}" },
                 ) {
                     Icon(
-                        if (got) Icons.Filled.EmojiEvents else Icons.Outlined.EmojiEvents,
+                        if (got) Icons.Rounded.EmojiEvents else Icons.Outlined.EmojiEvents,
                         contentDescription = null,
                         tint = if (got) flame else MaterialTheme.colorScheme.outline,
                         modifier = Modifier.size(40.dp),
@@ -364,7 +364,7 @@ private fun Badges(s: StatsBundle) {
 @Composable
 private fun Pattern(s: StatsBundle) {
     val pattern = remember(s) { PatternAnalyzer.analyze(s.calc.today, s.zone, s.snapshot.usage, s.snapshot.manual) }
-    SectionCard(title = "学習パターン（直近14日間）", icon = Icons.Outlined.Schedule) {
+    SectionCard(title = "学習パターン（直近14日間）", icon = Icons.Rounded.Schedule) {
         Text("曜日別", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(4.dp))
         WeekdayBars(pattern.byWeekday)

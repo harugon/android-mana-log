@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_green">#FF27865D</color>
+    <color name="brand_green">#FF317851</color>
     <color name="ic_launcher_background">#FF27865D</color>
-    <color name="splash_background">#FFF6FBF7</color>
-    <color name="widget_surface">#FFF6FBF7</color>
-    <color name="widget_on_surface">#FF171D19</color>
-    <color name="widget_muted">#FF404943</color>
-    <color name="widget_label">#E6FFFFFF</color>
-    <color name="widget_track">#FFDBE5DD</color>
+    <color name="splash_background">#FFFDF5EB</color>
+    <color name="widget_surface">#FFFFFDFA</color>
+    <color name="widget_on_surface">#FF3B322A</color>
+    <color name="widget_muted">#FF6A5D51</color>
+    <color name="widget_label">#EBFFFDFA</color>
+    <color name="widget_track">#FFF2E6D7</color>
+    <color name="widget_achieved">#FF7CC795</color>
     <color name="brand_orange">#FFF6A23D</color>
     <color name="ic_launcher_background_night">#FF12261C</color>
     <color name="ic_launcher_background_sunrise">#FFF6A23D</color>

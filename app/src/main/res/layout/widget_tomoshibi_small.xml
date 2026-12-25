@@ -43,7 +43,6 @@
             android:layout_marginTop="6dp"
             android:max="100"
             android:progress="40"
-            android:progressBackgroundTint="@color/widget_track"
-            android:progressTint="@color/brand_orange" />
+            android:progressDrawable="@drawable/widget_progress" />
     </LinearLayout>
 </LinearLayout>

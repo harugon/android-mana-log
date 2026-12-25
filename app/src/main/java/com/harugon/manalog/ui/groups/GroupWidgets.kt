@@ -67,6 +67,7 @@ fun GoalProgressRow(
             Text(group.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (streak > 0) {
                 Icon(painterResource(R.drawable.ic_flame), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(2.dp))
                 Text("${streak}日", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.width(8.dp))
             }

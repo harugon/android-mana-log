@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -124,7 +124,7 @@ fun HomeScreen(
                 title = { HomeTitle(stats) },
                 actions = {
                     IconButton(onClick = { refresh() }, enabled = !syncing) {
-                        Icon(Icons.Outlined.Sync, contentDescription = "記録を更新")
+                        Icon(Icons.Rounded.Sync, contentDescription = "記録を更新")
                     }
                 },
             )
@@ -132,7 +132,7 @@ fun HomeScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showManual = true },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                 text = { Text("手動で記録") },
             )
         },

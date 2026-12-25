@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -82,7 +82,7 @@ fun DayDetailScreen(vm: MainViewModel, date: LocalDate, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(Format.dateLong(date)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "戻る") }
                 },
             )
         },
@@ -178,7 +178,7 @@ fun DayDetailScreen(vm: MainViewModel, date: LocalDate, onBack: () -> Unit) {
                 if (date <= s.calc.today) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = { adding = true }) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
+                        Icon(Icons.Rounded.Add, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text("手動記録を追加")
                     }
@@ -259,7 +259,7 @@ private fun TimelineRow(
                     Text(kind + (item.data.memo?.let { "：$it" } ?: ""), fontWeight = FontWeight.Medium)
                     Text("$range  $dur", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Icon(Icons.Outlined.Edit, contentDescription = null)
+                Icon(Icons.Rounded.Edit, contentDescription = null)
             }
         }
     }
