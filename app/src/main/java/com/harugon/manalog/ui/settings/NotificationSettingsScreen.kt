@@ -15,15 +15,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -65,7 +67,7 @@ fun NotificationSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text("応援通知") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "戻る") } },
             )
         },
     ) { padding ->
@@ -81,14 +83,15 @@ fun NotificationSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 ) {
+                    val buttonColors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)
                     Column(Modifier.padding(16.dp)) {
                         Text("通知が許可されていません。学習の記録は通知なしでも続きます。")
-                        TextButton(onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("通知を許可する") }
+                        TextButton(onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }, colors = buttonColors) { Text("通知を許可する") }
                         TextButton(onClick = {
                             context.tryStart(
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             )
-                        }) { Text("システムの通知設定を開く") }
+                        }, colors = buttonColors) { Text("システムの通知設定を開く") }
                     }
                 }
             }
@@ -237,8 +240,8 @@ private fun StepperRow(title: String, value: String, enabled: Boolean, onMinus: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, modifier = Modifier.weight(1f))
-        IconButton(onClick = onMinus, enabled = enabled) { Icon(Icons.Outlined.Remove, contentDescription = "$title を減らす") }
+        IconButton(onClick = onMinus, enabled = enabled) { Icon(Icons.Rounded.Remove, contentDescription = "$title を減らす") }
         Text(value)
-        IconButton(onClick = onPlus, enabled = enabled) { Icon(Icons.Outlined.Add, contentDescription = "$title を増やす") }
+        IconButton(onClick = onPlus, enabled = enabled) { Icon(Icons.Rounded.Add, contentDescription = "$title を増やす") }
     }
 }

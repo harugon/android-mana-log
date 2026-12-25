@@ -26,15 +26,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.EventNote
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.RocketLaunch
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -118,14 +118,14 @@ internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("今日の学習", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
             Text("内訳", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics { contentDescription = desc }) {
             ProgressRing(
                 progress = progress,
-                color = if (today.achieved) scheme.primary else LocalStatusColors.current.flame,
-                trackColor = scheme.surface.copy(alpha = 0.75f),
+                color = if (today.achieved) LocalStatusColors.current.achieved else LocalStatusColors.current.flame,
+                trackColor = scheme.surfaceContainerLowest.copy(alpha = 0.7f),
                 strokeWidth = 14.dp,
                 modifier = Modifier.size(128.dp),
             ) {
@@ -144,7 +144,7 @@ internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
                         Modifier.clip(CircleShape).background(scheme.primary).padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("目標達成！", style = MaterialTheme.typography.labelLarge, color = scheme.onPrimary)
                     }
@@ -174,7 +174,7 @@ internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
 @Composable
 private fun BreakdownLine(name: String, seconds: Long) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Dot(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), size = 6.dp)
+        Dot(LocalStatusColors.current.achieved, size = 8.dp)
         Spacer(Modifier.width(8.dp))
         Text(name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
         Text(Format.duration(seconds), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -191,7 +191,7 @@ private fun StreakStrip(s: StatsBundle) {
         Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.65f))
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) { contentDescription = label },
     ) {
@@ -248,7 +248,7 @@ internal fun StudyCard(
     onOpenTimer: () -> Unit,
     onQuickStart: (Int) -> Unit,
 ) {
-    SectionCard(title = "学習をはじめよう", icon = Icons.Outlined.RocketLaunch) {
+    SectionCard(title = "学習をはじめよう", icon = Icons.Rounded.RocketLaunch) {
         if (s.enabledApps.isEmpty()) {
             Text(
                 "紙の教材で勉強するときは、勉強タイマーで教科ごとに記録できます。学習アプリを登録すると利用時間も自動で記録されます。",
@@ -263,7 +263,7 @@ internal fun StudyCard(
                 contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
             ) {
                 Icon(
-                    Icons.Filled.PlayArrow,
+                    Icons.Rounded.PlayArrow,
                     contentDescription = null,
                     modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
                 )
@@ -316,7 +316,7 @@ internal fun StudyCard(
                 AssistChip(
                     onClick = onOpenTimer,
                     label = { Text("ほかの時間") },
-                    leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                    leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
                 )
             }
         }
@@ -332,13 +332,13 @@ internal fun WeekCard(s: StatsBundle, onOpenDay: (LocalDate) -> Unit) {
     val weekStart = StudyWeek.startOf(s.calc.today)
     val days = s.calc.days(weekStart, weekStart.plusDays(6))
     val total = days.sumOf { it.totalSeconds }
-    SectionCard(title = "今週の記録", icon = Icons.Outlined.DateRange) {
+    SectionCard(title = "今週の記録", icon = Icons.Rounded.DateRange) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             days.forEach { d -> WeekDay(d, isToday = d.date == s.calc.today, onClick = { onOpenDay(d.date) }) }
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Outlined.EventNote, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Rounded.EventNote, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 "今週の合計 ${Format.duration(total)}・達成 ${days.count { it.achieved }}日",
@@ -398,7 +398,7 @@ private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
 /** 学習グループごとの今日の進み具合 */
 @Composable
 internal fun GroupsCard(s: StatsBundle, onOpenGroups: () -> Unit) {
-    SectionCard(Modifier.clickable(onClickLabel = "学習グループを開く", onClick = onOpenGroups), title = "学習グループ", icon = Icons.Outlined.Category) {
+    SectionCard(Modifier.clickable(onClickLabel = "学習グループを開く", onClick = onOpenGroups), title = "学習グループ", icon = Icons.Rounded.Category) {
         if (s.allGroupsMode) {
             Text(
                 "すべてのグループの目標を達成すると、今日の達成になります。",
@@ -429,12 +429,13 @@ internal fun ActiveTimerCard(state: StudyTimerState, s: StatsBundle, onOpen: () 
     val label = "勉強タイマー、${subject?.name ?: "教科なし"}、$status、$clockText"
     Card(
         onClick = onOpen,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = label },
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                Icon(Icons.Rounded.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 if (d.isRunning) LiveDot(Modifier.align(Alignment.TopEnd))
             }
             Spacer(Modifier.width(12.dp))

@@ -25,7 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import com.harugon.manalog.R
 import androidx.compose.ui.semantics.Role
@@ -72,7 +73,6 @@ import com.harugon.manalog.ui.common.animateProgress
 import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.settings.GoalPicker
-import com.harugon.manalog.ui.theme.BrandGreen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -144,7 +144,7 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
                 else -> NotificationStep(notify) { notify = it }
             }
         }
-        Surface(tonalElevation = 3.dp) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (step > 0) {
                     TextButton(onClick = { step-- }) { Text("戻る") }
@@ -228,7 +228,7 @@ private fun WelcomeStep(consent: Boolean, onConsent: (Boolean) -> Unit) {
         Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // アプリアイコンと同じデザイン（緑の角丸＋カレンダーと炎）
             Box(
-                Modifier.size(112.dp).clip(RoundedCornerShape(26.dp)).background(BrandGreen),
+                Modifier.size(112.dp).clip(RoundedCornerShape(26.dp)).background(colorResource(R.color.ic_launcher_background)),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(168.dp))
@@ -299,7 +299,7 @@ private fun UsageStep(granted: Boolean, onOpenSettings: () -> Unit) {
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (granted) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
                     Text("許可されています", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }

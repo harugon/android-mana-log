@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -90,11 +90,11 @@ fun ManualEntryDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = { showDate = true }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null)
+                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
                         Text(" ${Format.dateShort(date)}")
                     }
                     OutlinedButton(onClick = { showTime = true }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.Schedule, contentDescription = null)
+                        Icon(Icons.Rounded.Schedule, contentDescription = null)
                         Text(" ${Format.minuteOfDay(startMinute)}")
                     }
                 }

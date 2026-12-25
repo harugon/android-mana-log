@@ -6,7 +6,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,10 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -129,7 +129,7 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
             }
             if (iconDialog) {
                 AppIconDialog(
@@ -265,7 +265,8 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
                 Text(
                     "まなログは、選んだ学習アプリの利用時間をAndroidの使用状況から記録します。利用時間は学習の目安であり、教材の内容・正答率・集中度は取得しません。\n\n" +
                         "記録したデータはこの端末の中だけに保存され、外部に送信されません。端末のバックアップや機種変更時の移行の対象外です。\n\n" +
-                        "インターネットとの通信は、自動アップデートで更新の配信サーバーとやり取りするときだけに使います。ほかの宛先とは通信できないようにしてあります。",
+                        "インターネットとの通信は、自動アップデートで更新の配信サーバーとやり取りするときだけに使います。ほかの宛先とは通信できないようにしてあります。\n\n" +
+                        "書体：M PLUS Rounded 1c（SIL Open Font License 1.1）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -340,7 +341,7 @@ private fun NavRow(title: String, subtitle: String?, destructive: Boolean = fals
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
     }
 }
 
@@ -371,7 +372,7 @@ fun GoalPicker(value: Int, onChange: (Int) -> Unit, note: String? = null) {
     val max = ManaLogRepository.MAX_GOAL_MIN
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onChange((value - 1).coerceAtLeast(min)) }) { Icon(Icons.Outlined.Remove, contentDescription = "1分減らす") }
+            IconButton(onClick = { onChange((value - 1).coerceAtLeast(min)) }) { Icon(Icons.Rounded.Remove, contentDescription = "1分減らす") }
             Text(
                 "${value}分",
                 style = MaterialTheme.typography.displaySmall,
@@ -379,7 +380,7 @@ fun GoalPicker(value: Int, onChange: (Int) -> Unit, note: String? = null) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(140.dp).semantics { contentDescription = "目標 ${value}分" },
             )
-            IconButton(onClick = { onChange((value + 1).coerceAtMost(max)) }) { Icon(Icons.Outlined.Add, contentDescription = "1分増やす") }
+            IconButton(onClick = { onChange((value + 1).coerceAtMost(max)) }) { Icon(Icons.Rounded.Add, contentDescription = "1分増やす") }
         }
         Slider(
             value = value.toFloat(),
@@ -467,7 +468,7 @@ private fun AppIconDialog(
                         ) {
                             androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                                 AppIconPreview(v, 56.dp, Modifier.alpha(if (unlocked) 1f else 0.35f))
-                                if (!unlocked) Icon(androidx.compose.material.icons.Icons.Filled.Lock, contentDescription = null)
+                                if (!unlocked) Icon(androidx.compose.material.icons.Icons.Rounded.Lock, contentDescription = null)
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(v.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)

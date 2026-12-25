@@ -48,12 +48,11 @@
         android:id="@+id/widget_progress"
         style="@android:style/Widget.Material.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="8dp"
+        android:layout_height="10dp"
         android:layout_marginTop="10dp"
         android:max="100"
         android:progress="60"
-        android:progressBackgroundTint="@color/widget_track"
-        android:progressTint="@color/brand_orange" />
+        android:progressDrawable="@drawable/widget_progress" />
 
     <LinearLayout
         android:layout_width="match_parent"

@@ -20,12 +20,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,7 +87,7 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 IconButton(onClick = { monthText = month.minusMonths(1).toString() }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "前月")
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "前月")
                 }
                 Text(
                     "${month.year}年${month.monthValue}月",
@@ -96,7 +96,7 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 IconButton(onClick = { monthText = month.plusMonths(1).toString() }, enabled = month < currentMonth) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "次月")
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "次月")
                 }
             }
             if (month != currentMonth) {
@@ -119,7 +119,7 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
                             style = MaterialTheme.typography.labelMedium,
                             color = when (dow) {
                                 DayOfWeek.SUNDAY -> MaterialTheme.colorScheme.error
-                                DayOfWeek.SATURDAY -> MaterialTheme.colorScheme.primary
+                                DayOfWeek.SATURDAY -> MaterialTheme.colorScheme.tertiary
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
@@ -143,11 +143,11 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
             Legend()
 
             val monthDays = days.filter { it.status != DayStatus.FUTURE }
-            SectionCard(title = "${month.monthValue}月のまとめ", icon = Icons.Outlined.CalendarMonth) {
+            SectionCard(title = "${month.monthValue}月のまとめ", icon = Icons.Rounded.CalendarMonth) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("学習時間", Format.duration(monthDays.sumOf { it.totalSeconds }), Modifier.weight(1.4f), icon = Icons.Outlined.Schedule, valueStyle = MaterialTheme.typography.titleMedium)
-                    StatTile("達成", "${monthDays.count { it.achieved }}日", Modifier.weight(1f), icon = Icons.Outlined.TaskAlt, valueStyle = MaterialTheme.typography.titleMedium)
-                    StatTile("学習した日", "${monthDays.count { it.totalSeconds > 0 }}日", Modifier.weight(1f), icon = Icons.Outlined.DateRange, valueStyle = MaterialTheme.typography.titleMedium)
+                    StatTile("学習時間", Format.duration(monthDays.sumOf { it.totalSeconds }), Modifier.weight(1.4f), icon = Icons.Rounded.Schedule, valueStyle = MaterialTheme.typography.titleMedium)
+                    StatTile("達成", "${monthDays.count { it.achieved }}日", Modifier.weight(1f), icon = Icons.Rounded.TaskAlt, valueStyle = MaterialTheme.typography.titleMedium)
+                    StatTile("学習した日", "${monthDays.count { it.totalSeconds > 0 }}日", Modifier.weight(1f), icon = Icons.Rounded.DateRange, valueStyle = MaterialTheme.typography.titleMedium)
                 }
                 val unmeasured = monthDays.count { it.status == DayStatus.UNMEASURED }
                 if (unmeasured > 0) {
@@ -175,7 +175,7 @@ private fun DayCell(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
         if (d.status != DayStatus.FUTURE && d.status != DayStatus.BEFORE_START) append("、").append(Format.duration(d.totalSeconds))
         if (d.isRestDay && d.status != DayStatus.REST) append("、休息日")
     }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier
             .fillMaxWidth()
@@ -228,7 +228,7 @@ private fun Legend() {
             LegendItem(c.partial, c.onPartial, "△", "学習あり・未達")
             LegendItem(c.missed, c.onMissed, "−", "未学習を確認")
             LegendItem(scheme.surface, scheme.onSurfaceVariant, "?", "未計測（取得できなかった日）", hatch = c.unmeasuredStripe)
-            LegendItem(scheme.secondaryContainer, scheme.onSecondaryContainer, "休", "休息日")
+            LegendItem(scheme.tertiaryContainer, scheme.onTertiaryContainer, "休", "休息日")
             LegendItem(Color.Transparent, scheme.outline, "", "未来・利用開始前", outlined = true)
         }
     }
@@ -237,7 +237,7 @@ private fun Legend() {
 @Composable
 private fun LegendItem(bg: Color, fg: Color, symbol: String, label: String, hatch: Color? = null, outlined: Boolean = false, size: Dp = 24.dp) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-        val shape = RoundedCornerShape(6.dp)
+        val shape = RoundedCornerShape(8.dp)
         Box(
             Modifier
                 .size(size)

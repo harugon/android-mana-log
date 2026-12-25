@@ -31,7 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -63,6 +63,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +71,7 @@ import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.MascotReactions
 import com.harugon.manalog.ui.common.rememberHaptics
 import com.harugon.manalog.ui.common.rememberReducedMotion
+import com.harugon.manalog.ui.theme.LocalAccentColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -192,7 +194,7 @@ fun ConfettiOverlay(
     previewElapsedMillis: Long? = null,
 ) {
     val reduced = rememberReducedMotion()
-    val colors = listOf(Color(0xFF27865D), FlameOrange, FlameCore, Color(0xFFB8DFCA), Color(0xFFFF7A6B), Color(0xFF6FB7E9))
+    val colors = listOf(Color(0xFF7CC795), FlameOrange, FlameCore, Color(0xFFBFE6C6), Color(0xFFFF9A8B), Color(0xFF8CCBEB))
     fun spawn(seed: Int): List<Particle> {
         val rnd = Random(seed)
         return List(90) {
@@ -323,36 +325,45 @@ fun MascotCard(
     }
 }
 
+/** 吹き出しの改行：小さい「ょ」や「。」を行の先頭に置かず、端末が対応していれば文節で折り返す */
+private val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase)
+
 @Composable
 fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier) {
-    val bubble = MaterialTheme.colorScheme.surfaceContainerHigh
+    val accents = LocalAccentColors.current
+    val bubble = accents.bubble
     Box(modifier) {
-        Canvas(Modifier.size(14.dp, 18.dp).align(Alignment.CenterStart)) {
+        // しっぽ：先が丸く、ともしびのほうへふわっと曲がる形
+        Canvas(Modifier.size(16.dp, 22.dp).align(Alignment.CenterStart)) {
+            val w = size.width
+            val h = size.height
             val p = Path().apply {
-                moveTo(size.width, 0f)
-                lineTo(0f, size.height / 2)
-                lineTo(size.width, size.height)
+                moveTo(w, 0f)
+                quadraticTo(w * 0.72f, h * 0.42f, w * 0.12f, h * 0.5f)
+                quadraticTo(0f, h * 0.54f, w * 0.12f, h * 0.62f)
+                quadraticTo(w * 0.6f, h * 0.8f, w, h)
                 close()
             }
             drawPath(p, bubble)
         }
         Surface(
             color = bubble,
-            shape = RoundedCornerShape(18.dp),
+            contentColor = accents.onBubble,
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.padding(start = 12.dp).fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                 AnimatedContent(
                     targetState = message,
                     transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut() },
                     label = "cheer",
                 ) { text ->
-                    Text(text, style = MaterialTheme.typography.bodyLarge)
+                    Text(text, style = MaterialTheme.typography.bodyLarge.copy(lineBreak = PhraseLineBreak))
                 }
                 if (aiGenerated) {
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(4.dp))
                         Text("Gemini Nano（端末内）が作ったひとこと", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }

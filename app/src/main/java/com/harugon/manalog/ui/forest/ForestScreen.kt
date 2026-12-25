@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -54,6 +54,7 @@ import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ScreenLoading
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.tryStart
+import com.harugon.manalog.ui.theme.LocalAccentColors
 import com.harugon.manalog.ui.theme.LocalStatusColors
 
 /** 学習の森（仕様 8.2）。ホームから遷移する */
@@ -75,15 +76,15 @@ fun ForestScreen(vm: MainViewModel, onBack: () -> Unit, onOpenCollection: () -> 
         topBar = {
             TopAppBar(
                 title = { Text("学習の森", fontWeight = FontWeight.Bold) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "戻る") } },
                 actions = {
                     val s = stats
                     if (s != null) {
                         IconButton(onClick = { vm.saveForestImage(ForestImage.compose(vm.forestScene(s), s.growth), share = false) }) {
-                            Icon(Icons.Outlined.Download, contentDescription = "森の画像を保存")
+                            Icon(Icons.Rounded.Download, contentDescription = "森の画像を保存")
                         }
                         IconButton(onClick = { vm.saveForestImage(ForestImage.compose(vm.forestScene(s), s.growth), share = true) }) {
-                            Icon(Icons.Outlined.Share, contentDescription = "森の画像を共有")
+                            Icon(Icons.Rounded.Share, contentDescription = "森の画像を共有")
                         }
                     }
                 },
@@ -161,7 +162,7 @@ private fun LevelCard(g: GrowthState) {
     }
     SectionCard(Modifier.clearAndSetSemantics { contentDescription = desc }) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("Lv.${g.level.level}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = LocalStatusColors.current.flame)
+            Text("Lv.${g.level.level}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = LocalAccentColors.current.flameText)
             Spacer(Modifier.width(8.dp))
             Text(g.level.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 2.dp))
         }
@@ -241,6 +242,8 @@ private fun CollectionCard(g: GrowthState, onOpenCollection: () -> Unit) {
             LinearProgressIndicator(
                 progress = { got / total.toFloat() },
                 modifier = Modifier.weight(1f).height(8.dp),
+                color = LocalStatusColors.current.achieved,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 strokeCap = StrokeCap.Round,
                 drawStopIndicator = {},
             )
@@ -266,7 +269,7 @@ private fun LevelHistoryCard(g: GrowthState) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    if (reached) Icons.Outlined.CheckCircle else Icons.Outlined.Lock,
+                    if (reached) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
                     contentDescription = null,
                     tint = if (reached) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     modifier = Modifier.size(20.dp),

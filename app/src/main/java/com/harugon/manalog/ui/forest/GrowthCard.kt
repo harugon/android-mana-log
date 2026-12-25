@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +38,7 @@ import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.WavyProgressBar
 import com.harugon.manalog.ui.common.animateProgress
 import com.harugon.manalog.ui.mascot.MascotCard
+import com.harugon.manalog.ui.theme.LocalAccentColors
 import com.harugon.manalog.ui.theme.LocalStatusColors
 
 /**
@@ -75,7 +76,7 @@ fun GrowthCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = summary }) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("Lv.${growth.level.level}", style = MaterialTheme.typography.titleLargeEmphasized, color = LocalStatusColors.current.flame)
+                    Text("Lv.${growth.level.level}", style = MaterialTheme.typography.titleLargeEmphasized, color = LocalAccentColors.current.flameText)
                     Spacer(Modifier.width(6.dp))
                     Text(growth.level.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -93,7 +94,7 @@ fun GrowthCard(
             }
             IconButton(onClick = onToggleCollapsed) {
                 Icon(
-                    if (collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                    if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
                     contentDescription = if (collapsed) "学習の森のプレビューを開く" else "学習の森のプレビューを折りたたむ",
                 )
             }
@@ -120,7 +121,7 @@ fun GrowthCard(
                 FilledTonalButton(onClick = onOpenForest, modifier = Modifier.fillMaxWidth()) {
                     Text("森を見に行く")
                     Spacer(Modifier.width(6.dp))
-                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
                 }
             }
         }

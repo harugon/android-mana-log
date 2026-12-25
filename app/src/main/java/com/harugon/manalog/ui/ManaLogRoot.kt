@@ -14,16 +14,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.harugon.manalog.ui.common.tryStart
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -86,11 +86,11 @@ object Routes {
 private data class TopLevel(val route: String, val label: String, val selected: ImageVector, val unselected: ImageVector)
 
 private val topLevels = listOf(
-    TopLevel(Routes.HOME, "ホーム", Icons.Filled.Home, Icons.Outlined.Home),
-    TopLevel(Routes.TIMER, "タイマー", Icons.Filled.Timer, Icons.Outlined.Timer),
-    TopLevel(Routes.CALENDAR, "カレンダー", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-    TopLevel(Routes.ANALYTICS, "分析", Icons.Filled.BarChart, Icons.Outlined.BarChart),
-    TopLevel(Routes.SETTINGS, "設定", Icons.Filled.Settings, Icons.Outlined.Settings),
+    TopLevel(Routes.HOME, "ホーム", Icons.Rounded.Home, Icons.Outlined.Home),
+    TopLevel(Routes.TIMER, "タイマー", Icons.Rounded.Timer, Icons.Outlined.Timer),
+    TopLevel(Routes.CALENDAR, "カレンダー", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth),
+    TopLevel(Routes.ANALYTICS, "分析", Icons.Rounded.BarChart, Icons.Outlined.BarChart),
+    TopLevel(Routes.SETTINGS, "設定", Icons.Rounded.Settings, Icons.Outlined.Settings),
 )
 
 @Composable
