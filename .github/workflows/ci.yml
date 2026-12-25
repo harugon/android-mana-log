@@ -1,7 +1,7 @@
 # main への push・プルリクエストごとに、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
 # 作業ブランチへの push だけでは走らせない（Actions の無料分を節約するため）。
 # APK とテストレポート・スクリーンショットを Artifacts に保存する（保存容量の節約のため APK は3日、レポートは1日で消える）。
-# GitHub Releases への公開は release.yml（v* タグ・手動実行）で行う。CI はリポジトリを読むだけ。
+# GitHub Releases への公開は release.yml（main への push・v* タグ・手動実行）で行う。CI はリポジトリを読むだけ。
 name: CI
 
 on:

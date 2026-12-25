@@ -58,8 +58,9 @@
 
 `.github/workflows/ci.yml` で、main への push・プルリクエストごと（と手動実行）に **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。作業ブランチへの push だけでは動きません。
 
-リリース（GitHub Releases に APK・`SHA256SUMS.txt`・`update.json` を添付）は `.github/workflows/release.yml` が、次のどちらかで作成します。
+リリース（GitHub Releases に APK・`SHA256SUMS.txt`・`update.json` を添付）は `.github/workflows/release.yml` が、次のいずれかで作成します。
 
+- main への push：自動で作成します。バージョンは `1.4.<Release ワークフローの実行番号>`、タグは `v1.4.<実行番号>` です
 - タグを push：`git tag v1.0.1 && git push origin v1.0.1`
 - 手動実行：Actions → Release → Run workflow で「バージョン」に `1.0.1` などを入力
 

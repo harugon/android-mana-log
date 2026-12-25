@@ -1,11 +1,14 @@
 # GitHub Releases に署名付き APK を公開する。
+# - main への push：バージョンを 1.4.<このワークフローの実行番号> にして、v1.4.<実行番号> のタグとリリースを自動で作る
 # - タグを push：git tag v1.0.1 && git push origin v1.0.1
 # - 手動実行：Actions → Release → Run workflow で「バージョン」に 1.0.1 などを入力（そのコミットに v1.0.1 のタグを作る）
 # 書き込みの権限と公開はこのワークフローだけに置く（push・プルリクエストのテストは ci.yml）。
+# このワークフローが作るタグは GITHUB_TOKEN によるものなので、「タグを push」の実行は重ねて始まらない。
 name: Release
 
 on:
   push:
+    branches: ["main"]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -38,9 +41,14 @@ jobs:
         shell: bash
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             v="${GITHUB_REF#refs/tags/v}"
+          elif [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
+            # main への push は 1.4.<このワークフローの実行番号>。実行番号は実行のたびに増えるので、タグも毎回新しくなる
+            # （このワークフローの実行番号は 3 まで使っているので、次は 4 以上。v1.4.0 とは重ならない）
+            v="1.4.${GITHUB_RUN_NUMBER}"
           else
             v="${INPUT_VERSION}"
           fi
@@ -54,6 +62,17 @@ jobs:
           echo "VERSION_NAME=${v}" >> "$GITHUB_ENV"
           echo "VERSION_CODE=${code}" >> "$GITHUB_ENV"
           echo "versionName=${v} / versionCode=${code}"
+
+          # タグの push 以外では、同じタグのリリースやタグがすでにあれば、上書きせずにここで止める（ビルドの前に気づけるように）。
+          # タグの push は、そのタグ自身があるので確かめない
+          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
+            if gh release view "v${v}" >/dev/null 2>&1; then
+              echo "::error::リリース v${v} はすでにあります。別のバージョンにしてください"; exit 1
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/v${v}" >/dev/null 2>&1; then
+              echo "::error::タグ v${v} はすでにあります。別のバージョンにしてください"; exit 1
+            fi
+          fi
 
       - uses: actions/setup-java@v4
         with:
