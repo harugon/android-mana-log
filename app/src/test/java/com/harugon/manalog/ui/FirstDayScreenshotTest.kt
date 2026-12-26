@@ -113,6 +113,8 @@ class FirstDayScreenshotTest {
 
         // ともしびを続けてタップすると、くすぐったがる
         val mascot = hasContentDescription("ともしび：", substring = true)
+        // 初日は「はじめの一歩」と「今日やること」の下にいるので、見えるところまで送る
+        compose.onNode(mascot).performScrollTo()
         repeat(4) { compose.onNode(mascot).performClick() }
         compose.waitUntilDesc("くすぐったい")
         capture("48_mascot_tickle")
