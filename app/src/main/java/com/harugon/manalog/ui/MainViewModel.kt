@@ -86,6 +86,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     val aiCheerState = container.cheerService.aiState
     val aiCheerError = container.cheerService.lastError
+    val aiCheerDetails = container.cheerService.details
 
     // ---- ともしび育成・学習の森 ----
 

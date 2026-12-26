@@ -1,4 +1,5 @@
 # main への push・プルリクエストごとに、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
+# プルリクエストでは、縮小やビルドの設定・部品の版を変えたときだけリリース APK も作って確かめる。
 # 作業ブランチへの push だけでは走らせない（Actions の無料分を節約するため）。
 # APK とテストレポート・スクリーンショットを Artifacts に保存する（保存容量の節約のため APK は3日、レポートは1日で消える）。
 # GitHub Releases への公開は release.yml（main への push・v* タグ・手動実行）で行う。CI はリポジトリを読むだけ。
@@ -28,6 +29,21 @@ jobs:
       MANALOG_UPDATE_BASE_URL: ${{ vars.MANALOG_UPDATE_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # プルリクエストで変わったファイルを、マージ先と比べて調べるため
+          fetch-depth: 2
+
+      # リリース APK だけが壊れる変更（R8 の縮小など）は、単体テストでは見つからない
+      - name: リリースAPKを作るか決める
+        id: release
+        shell: bash
+        run: |
+          build=true
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] \
+            && ! git diff --name-only HEAD^1 HEAD | grep -qE '(\.gradle\.kts|\.pro|gradle\.properties|gradle-wrapper\.properties|libs\.versions\.toml|^\.github/.*)$'; then
+            build=false
+          fi
+          echo "build=$build" | tee -a "$GITHUB_OUTPUT"
 
       - name: バージョンを決める
         id: version
@@ -63,11 +79,15 @@ jobs:
         run: ./gradlew --no-daemon lintDebug
 
       - name: リリースAPKをビルド（署名付き）
-        if: github.event_name != 'pull_request'
+        if: steps.release.outputs.build == 'true'
         env:
           # 未設定ならクラッシュ報告なしのビルドになる
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: ./gradlew --no-daemon assembleRelease
+
+      - name: 縮小で AI の部品が消えていないか確かめる
+        if: steps.release.outputs.build == 'true'
+        run: python3 .github/ci/check_release_apk.py app/build/outputs/apk/release/app-release.apk
 
       - name: 署名を確認
         if: github.event_name != 'pull_request'
