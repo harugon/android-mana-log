@@ -1,5 +1,6 @@
 package com.harugon.manalog.domain.usecase
 
+import com.harugon.manalog.data.ai.AiFailureText
 import com.harugon.manalog.data.ai.CheerGenerator
 import com.harugon.manalog.data.ai.ErrorCodes
 import com.harugon.manalog.data.prefs.AppSettings
@@ -65,6 +66,8 @@ class CheerServiceTest {
             generations++
             return result
         }
+
+        override suspend fun diagnostics(): String = "診断"
     }
 
     private fun service(gen: CheerGenerator) = CheerService(repo, gen)
@@ -112,11 +115,59 @@ class CheerServiceTest {
 
     @Test
     fun unavailableKeepsTheReason() = runBlocking {
-        val gen = FakeGenerator(status = CheerGenerator.StatusResult(CheerGenerator.Status.UNAVAILABLE, ErrorCodes.AICORE_INCOMPATIBLE))
+        val gen = FakeGenerator(status = CheerGenerator.StatusResult(CheerGenerator.Status.UNAVAILABLE, ErrorCodes.STATUS_UNAVAILABLE))
         val s = service(gen)
         s.refreshInForeground(repo.current(), ctx, now)
         assertEquals(CheerService.AiState.UNAVAILABLE, s.aiState.value)
-        assertEquals(ErrorCodes.AICORE_INCOMPATIBLE, s.lastError.value)
+        assertEquals(ErrorCodes.STATUS_UNAVAILABLE, s.lastError.value)
+        assertEquals("診断", s.details.value)
+    }
+
+    /** 確かめられなかっただけのときに「この端末では利用できません」と言い切らない */
+    @Test
+    fun checkFailureIsNotReportedAsUnsupported() = runBlocking {
+        val gen = FakeGenerator(status = CheerGenerator.StatusResult(CheerGenerator.Status.CHECK_FAILED, ErrorCodes.CLIENT_UNAVAILABLE))
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.CHECK_FAILED, s.aiState.value)
+        assertEquals("診断", s.details.value)
+
+        gen.status = CheerGenerator.StatusResult(CheerGenerator.Status.UNSUPPORTED, ErrorCodes.AICORE_MISSING)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.UNSUPPORTED, s.aiState.value)
+    }
+
+    /** 使えないという判定は残さず、調べ直して使えるようになっていればそのまま作る */
+    @Test
+    fun retryAfterUnavailableGenerates() = runBlocking {
+        val gen = FakeGenerator(
+            status = CheerGenerator.StatusResult(CheerGenerator.Status.UNAVAILABLE, ErrorCodes.STATUS_UNAVAILABLE),
+            result = CheerGenerator.Result.Text(goodText),
+        )
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.UNAVAILABLE, s.aiState.value)
+
+        gen.status = CheerGenerator.StatusResult(CheerGenerator.Status.AVAILABLE)
+        s.refreshInForeground(repo.current(), ctx, now, force = true)
+        assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
+        assertNull(s.lastError.value)
+        assertNull(s.details.value)
+    }
+
+    @Test
+    fun errorCodesExplainWhatIsKnown() {
+        // AICore の番号のほうが原因をよく表すときは、そちらを使う
+        assertEquals(ErrorCodes.FEATURE_NOT_FOUND, ErrorCodes.pick(ErrorCodes.NOT_AVAILABLE, ErrorCodes.FEATURE_NOT_FOUND))
+        assertEquals(ErrorCodes.BUSY, ErrorCodes.pick(ErrorCodes.BUSY, 0))
+        assertEquals("エラー番号 12345", ErrorCodes.describe(12345))
+        assertNull(ErrorCodes.describe(null))
+    }
+
+    @Test
+    fun failureTextFollowsCauses() {
+        val text = AiFailureText.describe(IllegalStateException("外側", NullPointerException("内側\n2行目")))
+        assertEquals("エラー: IllegalStateException 外側\n原因: NullPointerException 内側\n", text)
     }
 
     @Test

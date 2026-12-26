@@ -97,6 +97,9 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: ./gradlew --no-daemon assembleRelease
 
+      - name: 縮小で AI の部品が消えていないか確かめる
+        run: python3 .github/ci/check_release_apk.py app/build/outputs/apk/release/app-release.apk
+
       - name: 署名を確認
         shell: bash
         run: |

@@ -27,7 +27,11 @@ class CheerService(
     constructor(settingsRepository: SettingsRepository, generator: CheerGenerator) :
         this(SettingsCheerStore(settingsRepository), generator)
 
-    enum class AiState { OFF, UNAVAILABLE, DOWNLOADING, READY, GENERATING, ACTIVE, FAILED }
+    /**
+     * [UNSUPPORTED] は使えないと確かめられたときだけ。[UNAVAILABLE] は AICore が「使えない」と答えたとき（準備中のこともある）、
+     * [CHECK_FAILED] は状態を確かめられなかったとき。どれも保存せず、次に画面を開いたときに調べ直す。
+     */
+    enum class AiState { OFF, CHECKING, UNSUPPORTED, UNAVAILABLE, CHECK_FAILED, DOWNLOADING, READY, GENERATING, ACTIVE, FAILED }
 
     private val _aiState = MutableStateFlow(AiState.OFF)
     val aiState: StateFlow<AiState> = _aiState.asStateFlow()
@@ -35,6 +39,10 @@ class CheerService(
     /** 直近の失敗の理由（ML Kit のエラー番号など）。設定画面に表示する。成功したら消す */
     private val _lastError = MutableStateFlow<Int?>(null)
     val lastError: StateFlow<Int?> = _lastError.asStateFlow()
+
+    /** 使えないときの詳しい情報（端末・AICore・エラー）。設定画面に表示し、写して送れるようにする */
+    private val _details = MutableStateFlow<String?>(null)
+    val details: StateFlow<String?> = _details.asStateFlow()
     private val mutex = Mutex()
 
     fun context(
@@ -87,7 +95,9 @@ class CheerService(
         }
         if (!mutex.tryLock()) return
         try {
+            if (force) _aiState.value = AiState.CHECKING
             refreshLocked(settings, ctx, now, force)
+            _details.value = if (_aiState.value in PROBLEM_STATES) generator.diagnostics() else null
         } finally {
             mutex.unlock()
         }
@@ -97,16 +107,22 @@ class CheerService(
         val hasToday = settings.cheerCache?.date == ctx.date.toString()
         val status = generator.status()
         when (status.status) {
-            CheerGenerator.Status.UNAVAILABLE -> {
+            CheerGenerator.Status.UNSUPPORTED, CheerGenerator.Status.UNAVAILABLE, CheerGenerator.Status.CHECK_FAILED -> {
                 _lastError.value = status.errorCode
-                _aiState.value = AiState.UNAVAILABLE
+                _aiState.value = when (status.status) {
+                    CheerGenerator.Status.UNSUPPORTED -> AiState.UNSUPPORTED
+                    CheerGenerator.Status.UNAVAILABLE -> AiState.UNAVAILABLE
+                    else -> AiState.CHECK_FAILED
+                }
                 return
             }
             CheerGenerator.Status.DOWNLOADING -> {
+                _lastError.value = null
                 _aiState.value = AiState.DOWNLOADING
                 return
             }
             CheerGenerator.Status.DOWNLOADABLE -> {
+                _lastError.value = null
                 _aiState.value = AiState.DOWNLOADING
                 val d = generator.download()
                 if (!d.completed) {
@@ -155,6 +171,7 @@ class CheerService(
     suspend fun disable() {
         store.setEnabled(false)
         _lastError.value = null
+        _details.value = null
         _aiState.value = AiState.OFF
     }
 
@@ -162,6 +179,8 @@ class CheerService(
         const val RETRY_INTERVAL_MILLIS = 3 * 60 * 60_000L
         /** 採用するために必要な、条件を満たした文の数 */
         const val MIN_ACCEPTED = 4
+        /** 理由と「もう一度調べる」を出す状態 */
+        val PROBLEM_STATES = setOf(AiState.UNSUPPORTED, AiState.UNAVAILABLE, AiState.CHECK_FAILED, AiState.FAILED)
     }
 }
 

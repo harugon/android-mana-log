@@ -1,5 +1,7 @@
 package com.harugon.manalog.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,9 +58,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.BuildConfigInfo
+import com.harugon.manalog.data.ai.ErrorCodes
 import com.harugon.manalog.data.repository.ManaLogRepository
 import com.harugon.manalog.domain.logic.GoalAdvice
 import com.harugon.manalog.domain.model.CoverageStatus
+import com.harugon.manalog.domain.usecase.CheerService
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.ClickableRow
 import com.harugon.manalog.ui.common.ConfirmDialog
@@ -173,42 +178,9 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
                 androidx.compose.material3.Switch(checked = aiEnabled, onCheckedChange = { vm.setAiCheerEnabled(it) })
             }
             if (aiEnabled) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    StatusLine(
-                        "状態",
-                        when (aiState) {
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.OFF -> "確認中…"
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.UNAVAILABLE -> "この端末では利用できません"
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.DOWNLOADING -> "AIモデルを準備中"
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.READY -> "利用できます"
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.GENERATING -> "ひとことを作成中…"
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.ACTIVE -> "今日のひとことを作成済み"
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.FAILED -> "作成できませんでした（用意したひとことを使用中）"
-                        },
-                    )
-                    val aiError by vm.aiCheerError.collectAsStateWithLifecycle()
-                    val reason = com.harugon.manalog.data.ai.ErrorCodes.describe(aiError)
-                    if (reason != null && aiState in setOf(
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.UNAVAILABLE,
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.DOWNLOADING,
-                            com.harugon.manalog.domain.usecase.CheerService.AiState.FAILED,
-                        )
-                    ) {
-                        Text(
-                            reason,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    val canRegenerate = aiState in setOf(
-                        com.harugon.manalog.domain.usecase.CheerService.AiState.READY,
-                        com.harugon.manalog.domain.usecase.CheerService.AiState.ACTIVE,
-                        com.harugon.manalog.domain.usecase.CheerService.AiState.FAILED,
-                    )
-                    if (canRegenerate) {
-                        TextButton(onClick = { vm.refreshCheer(force = true) }) { Text("今日のひとことを作り直す") }
-                    }
-                }
+                val aiError by vm.aiCheerError.collectAsStateWithLifecycle()
+                val aiDetails by vm.aiCheerDetails.collectAsStateWithLifecycle()
+                AiCheerStatus(aiState, aiError, aiDetails, onRetry = { vm.refreshCheer(force = true) })
             }
 
             HorizontalDivider()
@@ -350,6 +322,53 @@ private fun StatusLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value)
+    }
+}
+
+/** 端末内 AI の状態。使えないときは、理由・詳しい情報（写して送れる）・調べ直すボタンを出す */
+@Composable
+internal fun AiCheerStatus(state: CheerService.AiState, error: Int?, details: String?, onRetry: () -> Unit) {
+    val context = LocalContext.current
+    val problem = state in CheerService.PROBLEM_STATES
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        StatusLine(
+            "状態",
+            when (state) {
+                CheerService.AiState.OFF, CheerService.AiState.CHECKING -> "確認中…"
+                CheerService.AiState.UNSUPPORTED -> "この端末では利用できません"
+                CheerService.AiState.UNAVAILABLE -> "まだ使えません"
+                CheerService.AiState.CHECK_FAILED -> "確認できませんでした"
+                CheerService.AiState.DOWNLOADING -> "AIモデルを準備中"
+                CheerService.AiState.READY -> "利用できます"
+                CheerService.AiState.GENERATING -> "ひとことを作成中…"
+                CheerService.AiState.ACTIVE -> "今日のひとことを作成済み"
+                CheerService.AiState.FAILED -> "作成できませんでした（用意したひとことを使用中）"
+            },
+        )
+        val reason = ErrorCodes.describe(error)
+        if (reason != null && (problem || state == CheerService.AiState.DOWNLOADING)) {
+            Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (problem && details != null) {
+            Spacer(Modifier.height(8.dp))
+            SelectionContainer {
+                Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                problem -> TextButton(onClick = onRetry) { Text("もう一度調べる") }
+                state == CheerService.AiState.READY || state == CheerService.AiState.ACTIVE ->
+                    TextButton(onClick = onRetry) { Text("今日のひとことを作り直す") }
+            }
+            if (problem && details != null) {
+                TextButton(onClick = {
+                    // コピーしたことは Android が画面に出す
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("まなログ AIの状態", "${reason.orEmpty()}\n$details"))
+                }) { Text("詳しい情報をコピー") }
+            }
+        }
     }
 }
 

@@ -33,7 +33,7 @@ class AppContainer(context: Context) {
     val notificationHelper by lazy { NotificationHelper(appContext) }
     val workScheduler by lazy { WorkScheduler(appContext) }
     val appIconManager by lazy { AppIconManager(appContext) }
-    val nanoGenerator by lazy { NanoCheerGenerator() }
+    val nanoGenerator by lazy { NanoCheerGenerator(appContext) }
     val cheerService by lazy { CheerService(settingsRepository, nanoGenerator) }
     val liveNotifier by lazy { LiveSessionNotifier(appContext) }
     val liveSession by lazy {
