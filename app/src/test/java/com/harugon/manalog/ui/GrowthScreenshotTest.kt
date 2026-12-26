@@ -358,8 +358,8 @@ class GrowthScreenshotTest {
         val d = app.resources.displayMetrics.density
         val parent = android.widget.FrameLayout(app)
         val views = com.harugon.manalog.widget.TomoshibiWidgetUpdater
-        val mascot = ForestRenderer.renderMascot(data.growth.level.level, data.mood, 144)
-        val forest = ForestRenderer.render(data.scene, data.growth.level.level, data.mood, 480, 270, mascotX = 0.42f)
+        val mascot = ForestRenderer.renderMascot(data.growth.level.level, data.look.mood, 144, data.pose)
+        val forest = ForestRenderer.render(data.scene, data.growth.level.level, data.look.mood, 480, 270, mascotX = 0.42f, pose = data.pose)
         val medium = views.medium(app, data, forest).apply(app, parent)
         val small = views.small(app, data, mascot).apply(app, parent)
         val m = drawView(medium, (300 * d).toInt(), (160 * d).toInt())
@@ -371,6 +371,18 @@ class GrowthScreenshotTest {
             drawBitmap(sm, m.width + 24 * d, 0f, null)
         }
         save(out, "37_widget_tomoshibi")
+
+        // 一日の中での変わり方（朝・昼の途中・夜・達成した日）
+        val looks = listOf(7 to 0L, 13 to 360L, 23 to 0L, 19 to 720L).map { (hour, seconds) ->
+            hour to com.harugon.manalog.domain.logic.WidgetLook.of(hour, achieved = seconds >= 600, isRestDay = false, seconds, (600 - seconds).coerceAtLeast(0))
+        }
+        val day = Bitmap.createBitmap(m.width * 2, m.height * 2, Bitmap.Config.ARGB_8888)
+        looks.forEachIndexed { i, (hour, look) ->
+            val at = data.copy(look = look, scene = data.scene.copy(timeOfDay = com.harugon.manalog.ui.forest.TimeOfDay.of(hour)))
+            val land = ForestRenderer.render(at.scene, at.growth.level.level, look.mood, 480, 270, mascotX = 0.42f, pose = at.pose)
+            Canvas(day).drawBitmap(drawView(views.medium(app, at, land).apply(app, parent), m.width, m.height), (i % 2) * m.width.toFloat(), (i / 2) * m.height.toFloat(), null)
+        }
+        save(day, "56_widget_day")
     }
 
     private fun drawView(view: android.view.View, wPx: Int, hPx: Int): Bitmap {

@@ -89,6 +89,11 @@ private fun moodBase(mood: MascotMood): FloatArray = FloatArray(Ch.COUNT).also {
     }
 }
 
+/** 手をふっている静止画（ウィジェットの朝のあいさつ） */
+fun TomoshibiPose.Companion.waving(level: Int = 4): TomoshibiPose = still(MascotMood.IDLE, level).copy(
+    armRight = 55f, lean = -0.13f, eyeLeft = 0f, eyeRight = 0f, eyeSmile = 1f, mouthOpen = 0.75f,
+)
+
 /** 止まった1枚の絵（ウィジェット・画像保存・アニメーションを使わない設定） */
 fun TomoshibiPose.Companion.still(mood: MascotMood, level: Int = 4, orbit: Float = 0.1f): TomoshibiPose =
     poseOf(moodBase(mood), level).copy(orbit = orbit)

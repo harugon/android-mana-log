@@ -51,6 +51,7 @@ object ForestRenderer {
         height: Int,
         mascotX: Float = 0.5f,
         withMascot: Boolean = true,
+        pose: TomoshibiPose = TomoshibiPose.still(mood, level),
     ): Bitmap {
         val img = ImageBitmap(width, height)
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(width.toFloat(), height.toFloat())) {
@@ -58,15 +59,15 @@ object ForestRenderer {
             drawForestSkyAmbient(scene, FOREST_STILL_T)
             drawForestLand(scene)
             drawForestGroundAmbient(scene, FOREST_STILL_T)
-            if (withMascot) inRect(mascotRect(mascotX)) { drawTomoshibi(TomoshibiPose.still(mood, level)) }
+            if (withMascot) inRect(mascotRect(mascotX)) { drawTomoshibi(pose) }
         }
         return img.asAndroidBitmap()
     }
 
-    fun renderMascot(level: Int, mood: MascotMood, sizePx: Int): Bitmap {
+    fun renderMascot(level: Int, mood: MascotMood, sizePx: Int, pose: TomoshibiPose = TomoshibiPose.still(mood, level)): Bitmap {
         val img = ImageBitmap(sizePx, sizePx)
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(sizePx.toFloat(), sizePx.toFloat())) {
-            drawTomoshibi(TomoshibiPose.still(mood, level))
+            drawTomoshibi(pose)
         }
         return img.asAndroidBitmap()
     }
