@@ -2,16 +2,7 @@ package com.harugon.manalog.ui.mascot
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -39,11 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +43,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,17 +67,27 @@ import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.theme.LocalAccentColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.random.Random
+
+/** 落ち着いているときに描き直す間隔（約30コマ/秒）。ゆっくりした動きには足りて、電池を節約できる */
+private const val REST_FRAME_NANOS = 30_000_000L
 
 /**
  * 応援キャラクター「ともしび」。アプリアイコンの炎をもとにしたオリジナルキャラクター。
- * 弾む・ゆらめく・まばたきするほか、成長段階（[level]）に応じた装飾（光の粒・光の輪・星・冠など）がゆっくり動く。
- * @param celebrateKey 値が変わるたびにお祝いのジャンプを再生する
- * @param pokeKey 値が変わるたびに小さく跳ねる（タップしたときの反応）
+ * 息をする・まばたきする・よそ見をするほか、ときどき手をふったり、のびをしたりする（[TomoshibiMotion]）。
+ * 画面の外にスクロールしたときや、アプリが裏にあるときは止まる。
+ *
+ * @param celebrateKey 値が変わるたびに、跳んで一回転する
+ * @param pokeKey 値が変わるたびに、ぽよんと跳ねる（タップしたときの反応）
+ * @param tickled true のとき、[pokeKey] の反応をくすぐったがる動きにする
+ * @param speech 話しているひとこと。変わると口を動かす
  * @param animate false のときは静止画として描く（設定・アニメーション削減時）
- * @param tilt 歩くときの傾き（度）。描画時に読むので、毎フレーム変わっても再コンポーズしない
+ * @param calm true のときは、息とまばたきだけにする（集中しているときに気が散らないように）
+ * @param walk 歩く速さと向き（-1=左, 1=右, 0=止まる）。描画のたびに読むので、変わっても再コンポーズしない
  * @param look 視線の向き（-1..1）
+ * @param previewPose プレビュー・テスト用：姿勢を固定して描画する
  */
 @Composable
 fun Tomoshibi(
@@ -94,92 +97,75 @@ fun Tomoshibi(
     size: Dp = 96.dp,
     level: Int = 4,
     animate: Boolean = true,
-    /** プレビュー・テスト用：ジャンプの高さを固定して描画する */
-    previewJump: Float? = null,
-    /** プレビュー・テスト用：装飾の周期を固定して描画する */
-    previewOrbit: Float? = null,
-    tilt: () -> Float = { 0f },
+    calm: Boolean = false,
+    walk: () -> Float = { 0f },
     look: () -> Float = { 0f },
     pokeKey: Int = 0,
+    tickled: Boolean = false,
+    speech: String? = null,
+    previewPose: TomoshibiPose? = null,
 ) {
-    val still = rememberReducedMotion() || !animate
-    val measurer = rememberTextMeasurer()
-    val zColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val still = rememberReducedMotion() || !animate || previewPose != null
+    val motion = remember { TomoshibiMotion(mood, seed = Random.nextInt()) }
+    val sketch = remember { TomoshibiSketch() }
+    var pose by remember { mutableStateOf(TomoshibiPose.still(mood, level)) }
+    var inView by remember { mutableStateOf(true) }
+    val currentWalk by rememberUpdatedState(walk)
+    val currentLook by rememberUpdatedState(look)
 
-    val infinite = rememberInfiniteTransition(label = "tomoshibi")
-    val period = when (mood) {
-        MascotMood.CHEER, MascotMood.CELEBRATE -> 700
-        MascotMood.SLEEPY -> 2600
-        MascotMood.IDLE -> 1500
-    }
-    val phase by infinite.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart),
-        label = "phase",
-    )
-    val flicker by infinite.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(430, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "flicker",
-    )
-    val orbit by infinite.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
-        label = "orbit",
-    )
-
-    // まばたき
-    var blink by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(still, mood) {
-        if (still || mood == MascotMood.SLEEPY) return@LaunchedEffect
-        while (isActive) {
-            delay(Random.nextLong(2200, 4800))
-            blink = 0.1f
-            delay(110)
-            blink = 1f
+    LaunchedEffect(still, inView, mood, level, calm) {
+        motion.mood = mood
+        motion.level = level
+        motion.calm = calm
+        if (still || !motion.started) pose = TomoshibiPose.still(mood, level)
+        if (still || !inView) return@LaunchedEffect
+        var last = -1L
+        while (true) {
+            // 終わりのない動きなので、テストでは自動で止まるほうの関数を使う
+            withInfiniteAnimationFrameNanos { now ->
+                if (last < 0) last = now
+                val elapsed = now - last
+                if (!motion.resting || elapsed >= REST_FRAME_NANOS) {
+                    motion.walk = currentWalk()
+                    motion.look = currentLook()
+                    motion.advance(elapsed / 1e9f)
+                    pose = motion.pose
+                    last = now
+                }
+            }
         }
     }
-
-    // お祝いのジャンプと回転
-    val jump = remember { Animatable(0f) }
-    val spin = remember { Animatable(0f) }
-    LaunchedEffect(celebrateKey) {
-        if (celebrateKey == 0 || still) return@LaunchedEffect
-        launch {
-            jump.animateTo(-0.32f, tween(220, easing = FastOutSlowInEasing))
-            jump.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
-        }
-        launch {
-            spin.animateTo(360f, tween(650, easing = FastOutSlowInEasing))
-            spin.snapTo(0f)
-        }
+    LaunchedEffect(speech) {
+        if (speech != null && !still) motion.talk(speech.length)
     }
-
-    // タップされたときの小さなジャンプ
     LaunchedEffect(pokeKey) {
         if (pokeKey == 0 || still) return@LaunchedEffect
-        jump.animateTo(-0.12f, tween(110, easing = FastOutSlowInEasing))
-        jump.animateTo(0f, spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMedium))
+        if (tickled) motion.tickle() else motion.poke()
+    }
+    LaunchedEffect(celebrateKey) {
+        if (celebrateKey != 0 && !still) motion.celebrate()
     }
 
-    Canvas(modifier.size(size)) {
-        val pose = TomoshibiPose(
-            mood = mood,
-            level = level,
-            bounce = if (still) 0.25f else phase,
-            flicker = if (still) 0.5f else flicker,
-            blink = blink,
-            jump = previewJump ?: jump.value,
-            spin = spin.value,
-            orbit = previewOrbit ?: if (still) 0.1f else orbit,
-            tilt = tilt(),
-            look = look(),
-        )
-        drawTomoshibi(pose) { t ->
-            listOf(0f, 0.33f, 0.66f).forEachIndexed { i, start ->
-                val p = ((t + start) % 1f)
-                val style = TextStyle(fontSize = (10 + i * 3).sp, fontWeight = FontWeight.Bold, color = zColor.copy(alpha = 1f - p))
-                drawText(measurer, "z", topLeft = Offset(this.size.width * (0.72f + p * 0.15f), this.size.height * (0.32f - p * 0.3f)), style = style)
+    val measurer = rememberTextMeasurer()
+    val zColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val zs = remember(measurer) {
+        listOf(10, 13, 16).map { measurer.measure("z", TextStyle(fontSize = it.sp, fontWeight = FontWeight.Bold)) }
+    }
+    Canvas(
+        modifier
+            .size(size)
+            .onGloballyPositioned { inView = !it.boundsInWindow().isEmpty },
+    ) {
+        val shown = previewPose ?: pose
+        drawTomoshibi(shown, sketch) { t ->
+            // 寝息：ゆらゆら昇りながら、ふわっと出てふわっと消える
+            zs.forEachIndexed { i, z ->
+                val p = (t + i * 0.33f) % 1f
+                val x = 0.78f + p * 0.1f + 0.025f * sin(p * 9f)
+                drawText(
+                    z, color = zColor, alpha = shown.snooze * sin(p * PI.toFloat()),
+                    topLeft = Offset(this.size.width * x, this.size.height * (0.3f - p * 0.3f)),
+                )
             }
         }
     }
@@ -254,6 +240,7 @@ private const val REACTION_MILLIS = 3_500L
  * 「ともしび」と吹き出し（ホーム・初期設定・勉強タイマー）。
  * タップすると小さく跳ねて [onTap] を呼ぶ（別のひとことを聞く）。続けてタップすると、くすぐったがって
  * 専用のひとことを返し、[MascotReactions.SPIN_AT] 回でくるっと回る。
+ * @param calm 自分からは大きく動かない（[Tomoshibi] の calm）
  */
 @Composable
 fun MascotCard(
@@ -267,6 +254,7 @@ fun MascotCard(
     animate: Boolean = true,
     size: Dp = 92.dp,
     tapLabel: String = "別のひとことを聞く",
+    calm: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     var pokeKey by remember { mutableIntStateOf(0) }
@@ -318,7 +306,10 @@ fun MascotCard(
             size = size,
             level = level,
             animate = animate,
+            calm = calm,
             pokeKey = pokeKey,
+            tickled = combo >= MascotReactions.TICKLE_FROM,
+            speech = shown,
         )
         Spacer(Modifier.width(4.dp))
         SpeechBubble(shown, aiGenerated && reaction == null, Modifier.weight(1f))
@@ -326,7 +317,7 @@ fun MascotCard(
 }
 
 /** 吹き出しの改行：小さい「ょ」や「。」を行の先頭に置かず、端末が対応していれば文節で折り返す */
-private val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase)
+internal val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase)
 
 @Composable
 fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier) {

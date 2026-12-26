@@ -101,7 +101,7 @@ fun NotificationSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             val liveEnabled = stats?.snapshot?.settings?.liveUpdateEnabled ?: true
             SwitchRow(
                 "学習中のライブ表示",
-                "「学習をはじめる」を押すと、目標までの残り時間・今日の学習時間・連続日数をロック画面やステータスバーに表示します。目標を達成すると自動で終わります。",
+                "ホームから学習アプリを開くと、目標までの残り時間・今日の学習時間・連続日数をロック画面やステータスバーに表示します。目標を達成すると自動で終わります。",
                 liveEnabled,
             ) { vm.setLiveUpdateEnabled(it) }
             if (liveEnabled && !system.promotedAllowed) {

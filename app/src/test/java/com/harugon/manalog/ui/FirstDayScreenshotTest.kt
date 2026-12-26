@@ -113,12 +113,15 @@ class FirstDayScreenshotTest {
 
         // ともしびを続けてタップすると、くすぐったがる
         val mascot = hasContentDescription("ともしび：", substring = true)
+        // 初日は「はじめの一歩」と「今日やること」の下にいるので、見えるところまで送る
+        compose.onNode(mascot).performScrollTo()
         repeat(4) { compose.onNode(mascot).performClick() }
         compose.waitUntilDesc("くすぐったい")
         capture("48_mascot_tickle")
 
         // ---- 「5分だけ」：いつものタイマー設定は変えずに5分のカウントダウン ----
-        compose.onNode(hasContentDescription("5分のタイマーをすぐに始める")).performScrollTo().performClick()
+        // 学習アプリが未登録なので、「今日やること」のボタンはタイマーになる
+        compose.onNodeWithText("5分だけはじめる").performScrollTo().performClick()
         compose.waitUntilDesc("残り")
         runBlocking {
             val t = app.container.settingsRepository.currentTimer()!!
@@ -135,12 +138,21 @@ class FirstDayScreenshotTest {
         waitUntilIdle { runBlocking { app.container.settingsRepository.currentTimer() == null } }
 
         // ---- 記録・達成・森の訪問で「はじめの一歩」が進む ----
+        // 6分のストップウォッチを記録 → はじめての達成。「できた！」画面で連続1日目を祝う
+        runBlocking { app.container.studyTimer.start(TimerMode.STOPWATCH, null, System.currentTimeMillis() - 6 * 60_000L) }
+        compose.waitUntilDesc("経過")
+        compose.onNodeWithText("終了").performClick()
+        compose.waitUntilText("おつかれさまでした")
+        compose.onNodeWithText("記録する").performClick()
+        waitUntilIdle { compose.onAllNodes(hasContentDescription("6分できた！", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntilDesc("1日連続達成")
+        capture("55_record_done_first")
+        assertTrue("お祝いはここで見せたので、ホームでは繰り返さない", runBlocking { app.container.settingsRepository.current().celebratedDate != null })
+        // 戻る操作でも閉じられる
+        scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntilText("今日の教科別")
+
         compose.onNodeWithText("ホーム").performClick()
-        compose.waitUntilText("はじめの一歩")
-        runBlocking {
-            val now = System.currentTimeMillis()
-            app.container.repository.saveManual(null, now - 7 * 60_000L, now - 60_000L, "単語", now)
-        }
         compose.waitUntilText("4つのうち 2つできました")
         compose.onNode(hasContentDescription("学習の森をのぞいてみる", substring = true)).performScrollTo().performClick()
         compose.waitUntilText("次に解放される風景")

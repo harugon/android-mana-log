@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,14 +29,11 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DateRange
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -76,7 +71,7 @@ import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ProgressRing
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.animateProgress
-import com.harugon.manalog.ui.common.dayCellColors
+import com.harugon.manalog.ui.common.DayBadge
 import com.harugon.manalog.ui.common.rememberNow
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.groups.GoalProgressRow
@@ -235,42 +230,26 @@ private fun StripStat(label: String, value: String, modifier: Modifier = Modifie
 }
 
 /**
- * 学習の始め方。学習アプリを開くほか、タイマーで「5分だけ」などをワンタップで始められる
- * （始めるハードルを下げる）。
+ * ほかの始め方。登録した学習アプリを選んで開くほか、時間を選んでタイマーを始められる
+ * （いつもの始め方は、上の「今日やること」のボタンに出す）。
  */
 @Composable
 internal fun StudyCard(
     s: StatsBundle,
     appIcon: (String) -> Bitmap?,
     timerActive: Boolean,
-    onLaunch: (String?) -> Unit,
+    onLaunch: (String) -> Unit,
     onOpenApps: () -> Unit,
     onOpenTimer: () -> Unit,
     onQuickStart: (Int) -> Unit,
 ) {
-    SectionCard(title = "学習をはじめよう", icon = Icons.Rounded.RocketLaunch) {
+    SectionCard(title = "ほかの始め方", icon = Icons.Rounded.RocketLaunch) {
         if (s.enabledApps.isEmpty()) {
             Text(
                 "紙の教材で勉強するときは、勉強タイマーで教科ごとに記録できます。学習アプリを登録すると利用時間も自動で記録されます。",
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else {
-            // 押すと角が締まる Expressive のボタン（少し背の高いサイズで主役の操作だとわかるように）
-            Button(
-                onClick = { onLaunch(null) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight),
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
-            ) {
-                Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
-                )
-                Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(ButtonDefaults.MediumContainerHeight)))
-                Text("学習をはじめる", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
-            }
-            Spacer(Modifier.height(12.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(s.enabledApps, key = { it.packageName }) { app ->
                     Column(
@@ -299,7 +278,7 @@ internal fun StudyCard(
             HorizontalDivider()
             Spacer(Modifier.height(12.dp))
             Text(
-                "タイマーで、まずは少しだけ",
+                "時間を選んでタイマー",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { heading() },
@@ -350,7 +329,6 @@ internal fun WeekCard(s: StatsBundle, onOpenDay: (LocalDate) -> Unit) {
 
 @Composable
 private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
-    val (bg, fg) = dayCellColors(d)
     val label = "${Format.dateShort(d.date)} ${Format.statusLabel(d.status)} ${Format.duration(d.totalSeconds)}"
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -367,27 +345,7 @@ private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
             fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
         )
         Spacer(Modifier.height(4.dp))
-        // 達成した日はクッキー型にして、色だけでなく形でも達成がわかるようにする
-        val cellShape = if (d.achieved) ExpressiveShapes.badge else CircleShape
-        Box(
-            Modifier
-                .size(38.dp)
-                .clip(cellShape)
-                .background(bg)
-                .border(
-                    width = if (isToday) 2.dp else 1.dp,
-                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    shape = cellShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                Format.statusSymbol(d.status).ifEmpty { d.date.dayOfMonth.toString() },
-                color = fg,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-            )
-        }
+        DayBadge(d, isToday)
         if (isToday) {
             Spacer(Modifier.height(2.dp))
             Box(Modifier.size(width = 16.dp, height = 3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))

@@ -6,10 +6,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.harugon.manalog.AppContainer
 import com.harugon.manalog.data.prefs.SettingsRepository
+import com.harugon.manalog.data.repository.DataSnapshot
 import com.harugon.manalog.ManaLogApp
 import com.harugon.manalog.domain.logic.GrowthCalculator
 import com.harugon.manalog.domain.logic.MinuteWindow
 import com.harugon.manalog.domain.logic.StatsCalculator
+import com.harugon.manalog.domain.logic.StudyRecap
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerConfig
 import com.harugon.manalog.domain.logic.TimerMode
@@ -18,7 +20,6 @@ import com.harugon.manalog.domain.model.GrowthCelebration
 import com.harugon.manalog.domain.usecase.CsvExporter
 import com.harugon.manalog.domain.usecase.StudyTimerManager
 import com.harugon.manalog.launcher.AppIconVariant
-import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.forest.ForestImage
 import com.harugon.manalog.ui.forest.ForestScene
 import com.harugon.manalog.ui.forest.ForestScenes
@@ -228,7 +229,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * 「学習をはじめる」：学習セッション（Live Update）を開始し、起動する対象アプリのIntentを返す。
+     * 学習アプリをひらく：学習セッション（Live Update）を開始し、起動する対象アプリのIntentを返す。
      * 起動できるアプリがない場合は null（アプリ選択画面へ）。
      */
     suspend fun startStudy(preferred: String? = null): Intent? {
@@ -274,10 +275,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         refreshPermissions()
     }
 
-    private val _recordedPulse = MutableStateFlow(0)
+    private val _recap = MutableStateFlow<StudyRecap?>(null)
 
-    /** タイマーで記録できるたびに増える（お祝いの演出に使う） */
-    val recordedPulse: StateFlow<Int> = _recordedPulse.asStateFlow()
+    /** タイマーで記録できた直後の「できた！」画面の内容（閉じたら null） */
+    val recap: StateFlow<StudyRecap?> = _recap.asStateFlow()
+    fun consumeRecap() { _recap.value = null }
 
     fun pauseTimer() = viewModelScope.launch { container.studyTimer.pause() }
     fun resumeTimer() = viewModelScope.launch { container.studyTimer.resume() }
@@ -288,16 +290,34 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun finishTimer(memo: String?, record: Boolean, groupId: Long? = null) = viewModelScope.launch {
         val subject = if (record) StudyTimerManager.Subject(groupId) else null
+        val before = if (record) repository.loadSnapshot() else null
         val result = container.studyTimer.finish(memo, record, subject) ?: return@launch
-        _messages.value = when {
-            !record -> "タイマーの記録を破棄しました"
-            result.tooShort -> "1分未満のため記録しませんでした"
-            else -> "${Format.duration(result.recordedSeconds)}を記録しました"
-        }
-        if (result.recordedSeconds > 0) {
-            _recordedPulse.value++
+        if (before != null && result.recordedSeconds > 0) {
+            showRecap(before, result)
             container.syncUseCase.sync(evaluateNotifications = true)
+        } else {
+            _messages.value = if (record) "1分未満のため記録しませんでした" else "タイマーの記録を破棄しました"
         }
+    }
+
+    /** 記録する前（[before]）と後を比べて「できた！」画面を出す */
+    private suspend fun showRecap(before: DataSnapshot, result: StudyTimerManager.FinishResult) {
+        val after = repository.loadSnapshot()
+        val recap = withContext(Dispatchers.Default) {
+            val now = System.currentTimeMillis()
+            val input = after.toStatsInput(now)
+            StudyRecap.of(
+                before = StatsCalculator(before.toStatsInput(now)),
+                after = StatsCalculator(input),
+                recordedSeconds = result.recordedSeconds,
+                subjectName = after.groups.firstOrNull { it.id == result.groupId }?.name,
+                level = GrowthCalculator.compute(input).level.level,
+                allGroupsMode = after.groups.isNotEmpty() && after.settings.achievementMode == AchievementMode.ALL_GROUPS,
+            )
+        }
+        // 目標達成のお祝いはここで見せるので、ホームでは繰り返さない
+        if (recap.outcome == StudyRecap.Outcome.GOAL) settingsRepository.setCelebrated(recap.today.toString())
+        _recap.value = recap
     }
 
     fun setTimerConfig(config: TimerConfig) = viewModelScope.launch {

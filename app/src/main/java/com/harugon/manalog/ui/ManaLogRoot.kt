@@ -1,5 +1,8 @@
 package com.harugon.manalog.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -62,6 +65,7 @@ import com.harugon.manalog.ui.home.HomeScreen
 import com.harugon.manalog.ui.onboarding.OnboardingScreen
 import com.harugon.manalog.ui.settings.NotificationSettingsScreen
 import com.harugon.manalog.ui.settings.SettingsScreen
+import com.harugon.manalog.ui.timer.RecordDoneScreen
 import com.harugon.manalog.ui.timer.TimerScreen
 import kotlinx.coroutines.flow.StateFlow
 import java.time.LocalDate
@@ -69,6 +73,8 @@ import java.time.LocalDate
 object Routes {
     const val HOME = "home"
     const val TIMER = MainActivity.ROUTE_TIMER
+    /** 記録した直後の「できた！」画面 */
+    const val TIMER_DONE = "timer/done"
     const val CALENDAR = "calendar"
     const val ANALYTICS = "analytics"
     const val SETTINGS = "settings"
@@ -173,7 +179,9 @@ private fun MainScaffold(
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             // タブレット・折りたたみ端末では読みやすい幅に収める
-            NavHost(nav, startDestination = Routes.HOME, modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+            // （「できた！」画面は背景を端まで描くので、中身だけを画面側で収める）
+            val width = if (currentRoute == Routes.TIMER_DONE) Modifier else Modifier.widthIn(max = 840.dp)
+            NavHost(nav, startDestination = Routes.HOME, modifier = width.fillMaxSize()) {
                 composable(Routes.HOME) {
                     HomeScreen(
                         vm,
@@ -189,6 +197,9 @@ private fun MainScaffold(
                 }
                 composable(Routes.COLLECTION) { CollectionScreen(vm, onBack = { nav.popBackStack() }) }
                 composable(Routes.TIMER) { TimerScreen(vm, onAddSubject = { nav.navigate(Routes.groupEdit(null)) }) }
+                composable(Routes.TIMER_DONE, enterTransition = { fadeIn(tween(220)) }, popExitTransition = { fadeOut(tween(220)) }) {
+                    RecordDoneScreen(vm, onClose = { nav.popBackStack(Routes.TIMER_DONE, inclusive = true) })
+                }
                 composable(Routes.CALENDAR) { CalendarScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
                 composable(Routes.ANALYTICS) { AnalyticsScreen(vm, onOpenDay = { nav.navigate(Routes.day(it)) }) }
                 composable(Routes.SETTINGS) {
@@ -212,6 +223,11 @@ private fun MainScaffold(
                     val date = entry.arguments?.getString("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                     if (date != null) DayDetailScreen(vm, date, onBack = { nav.popBackStack() })
                 }
+            }
+            // タイマーで記録できたら「できた！」画面を出す（行き先が決まったあとに動くよう、NavHost の後に置く）
+            val recap by vm.recap.collectAsStateWithLifecycle()
+            LaunchedEffect(recap != null) {
+                if (recap != null) nav.navigate(Routes.TIMER_DONE) { launchSingleTop = true }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
         }

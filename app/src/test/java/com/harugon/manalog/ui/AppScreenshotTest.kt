@@ -18,6 +18,8 @@ import com.harugon.manalog.MainActivity
 import com.harugon.manalog.ManaLogApp
 import com.harugon.manalog.data.local.UsageSessionEntity
 import com.harugon.manalog.domain.logic.TimeInterval
+import com.harugon.manalog.ui.mascot.TomoshibiPose
+import com.harugon.manalog.ui.mascot.still
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -77,6 +79,12 @@ class AppScreenshotTest {
         compose.waitUntilText("連続達成")
         compose.waitForIdle()
         capture("02_home")
+        // 「今日やること」のボタンは1つ。手動の記録は、その下の小さなボタンから
+        compose.onNodeWithText("AnkiDroidでつづける").performScrollTo()
+        compose.onNodeWithText("手動で記録").performScrollTo().performClick()
+        compose.waitUntilText("キャンセル")
+        compose.onNodeWithText("キャンセル").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("今週の記録").performScrollTo()
         capture("03_home_scrolled")
 
@@ -228,7 +236,16 @@ class AppScreenshotTest {
         compose.waitUntilText("おつかれさまでした")
         captureWithDialog("44_timer_finish")
         compose.onNodeWithText("記録する").performClick()
+        // 記録できたら「できた！」画面（今日の目標はもう達成しているので、連続日数はそのまま）
+        compose.waitUntil(15_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            compose.onAllNodes(hasContentDescription("できた！", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntilDesc("日連続達成")
+        capture("54_record_done")
+        compose.onNodeWithText("とじる").performClick()
         compose.waitUntilText("今日の教科別")
+        assertEquals("閉じたら「できた！」画面が残らないこと", 0, compose.onAllNodes(hasContentDescription("できた！", substring = true)).fetchSemanticsNodes().size)
         compose.waitUntil(15_000) { runBlocking { app.container.settingsRepository.currentTimer() == null } }
         compose.waitForIdle()
         runBlocking {
@@ -273,7 +290,9 @@ class AppScreenshotTest {
                         ) {
                             com.harugon.manalog.ui.mascot.ConfettiOverlay(trigger = 7, previewElapsedMillis = 520)
                             com.harugon.manalog.ui.mascot.Tomoshibi(
-                                com.harugon.manalog.domain.logic.MascotMood.CELEBRATE, celebrateKey = 0, size = 120.dp, previewJump = -0.22f,
+                                com.harugon.manalog.domain.logic.MascotMood.CELEBRATE, celebrateKey = 0, size = 120.dp,
+                                previewPose = TomoshibiPose.still(com.harugon.manalog.domain.logic.MascotMood.CELEBRATE)
+                                    .copy(lift = 44f, stretch = 1.06f, reach = 0.35f, armLeft = 60f, armRight = 60f),
                             )
                         }
                         }

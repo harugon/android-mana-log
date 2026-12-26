@@ -3,7 +3,10 @@ package com.harugon.manalog.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.test.hasContentDescription
@@ -15,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ActivityScenario
 import com.harugon.manalog.MainActivity
@@ -30,6 +35,8 @@ import com.harugon.manalog.ui.forest.ForestScene
 import com.harugon.manalog.ui.forest.Season
 import com.harugon.manalog.ui.forest.TimeOfDay
 import com.harugon.manalog.ui.forest.drawItemIcon
+import com.harugon.manalog.ui.mascot.TomoshibiMotion
+import com.harugon.manalog.ui.mascot.drawTomoshibi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +88,37 @@ class GrowthScreenshotTest {
     }
 
     // ---------- 絵の一覧 ----------
+
+    /** ともしびの動きのコマ送り。上から、タップ・くすぐり・お祝い・歩く */
+    @Test
+    fun motionSheet() {
+        val step = 160
+        val columns = 10
+        val rows = listOf<Triple<MascotMood, Float, (TomoshibiMotion) -> Unit>>(
+            Triple(MascotMood.IDLE, 0.06f) { it.poke() },
+            Triple(MascotMood.CHEER, 0.08f) { it.tickle() },
+            Triple(MascotMood.CELEBRATE, 0.11f) { it.celebrate() },
+            Triple(MascotMood.IDLE, 0.09f) { it.walk = 1f },
+        )
+        val motions = Bitmap.createBitmap(step * columns, (step + 40) * rows.size, Bitmap.Config.ARGB_8888)
+        val motionCanvas = androidx.compose.ui.graphics.Canvas(motions.asImageBitmap())
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, motionCanvas, Size(motions.width.toFloat(), motions.height.toFloat())) {
+            drawRect(androidx.compose.ui.graphics.Color(0xFFFFFBF2))
+            rows.forEachIndexed { row, (mood, interval, start) ->
+                val motion = TomoshibiMotion(mood, seed = 3).apply { calm = true }
+                repeat(60) { motion.advance(1f / 60f) }
+                start(motion)
+                repeat(columns) { col ->
+                    val left = (col * step).toFloat()
+                    val top = (row * (step + 40) + 40).toFloat()
+                    inset(left, top, size.width - left - step, size.height - top - step) { drawTomoshibi(motion.pose) }
+                    motion.advance(interval / 2)
+                    motion.advance(interval / 2)
+                }
+            }
+        }
+        save(motions, "53_tomoshibi_motion")
+    }
 
     @Test
     fun artSheets() {
@@ -320,8 +358,8 @@ class GrowthScreenshotTest {
         val d = app.resources.displayMetrics.density
         val parent = android.widget.FrameLayout(app)
         val views = com.harugon.manalog.widget.TomoshibiWidgetUpdater
-        val mascot = ForestRenderer.renderMascot(data.growth.level.level, data.mood, 144)
-        val forest = ForestRenderer.render(data.scene, data.growth.level.level, data.mood, 480, 270, mascotX = 0.42f)
+        val mascot = ForestRenderer.renderMascot(data.growth.level.level, data.look.mood, 144, data.pose)
+        val forest = ForestRenderer.render(data.scene, data.growth.level.level, data.look.mood, 480, 270, mascotX = 0.42f, pose = data.pose)
         val medium = views.medium(app, data, forest).apply(app, parent)
         val small = views.small(app, data, mascot).apply(app, parent)
         val m = drawView(medium, (300 * d).toInt(), (160 * d).toInt())
@@ -333,6 +371,18 @@ class GrowthScreenshotTest {
             drawBitmap(sm, m.width + 24 * d, 0f, null)
         }
         save(out, "37_widget_tomoshibi")
+
+        // 一日の中での変わり方（朝・昼の途中・夜・達成した日）
+        val looks = listOf(7 to 0L, 13 to 360L, 23 to 0L, 19 to 720L).map { (hour, seconds) ->
+            hour to com.harugon.manalog.domain.logic.WidgetLook.of(hour, achieved = seconds >= 600, isRestDay = false, seconds, (600 - seconds).coerceAtLeast(0))
+        }
+        val day = Bitmap.createBitmap(m.width * 2, m.height * 2, Bitmap.Config.ARGB_8888)
+        looks.forEachIndexed { i, (hour, look) ->
+            val at = data.copy(look = look, scene = data.scene.copy(timeOfDay = com.harugon.manalog.ui.forest.TimeOfDay.of(hour)))
+            val land = ForestRenderer.render(at.scene, at.growth.level.level, look.mood, 480, 270, mascotX = 0.42f, pose = at.pose)
+            Canvas(day).drawBitmap(drawView(views.medium(app, at, land).apply(app, parent), m.width, m.height), (i % 2) * m.width.toFloat(), (i / 2) * m.height.toFloat(), null)
+        }
+        save(day, "56_widget_day")
     }
 
     private fun drawView(view: android.view.View, wPx: Int, hPx: Int): Bitmap {
