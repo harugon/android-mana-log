@@ -4,7 +4,7 @@
 
 選んだ学習アプリの利用時間を Android の「使用状況へのアクセス」から自動記録し、学習時間・学習日・連続達成日数を見える化する Android アプリです。学習状況に合わせて応援通知を送り、学習の習慣化を支援します。学習記録は端末内に保存します。設定したビルドでは、自動アップデートの通信と Sentry へのクラッシュ報告を行います。
 
-- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.14、改訂履歴あり）
+- 仕様書：[docs/ManaLog_spec.md](docs/ManaLog_spec.md)（v1.15、改訂履歴あり）
 - applicationId：`com.harugon.manalog.app`
 - 対応OS：Android 17（API 37）以上
 
@@ -33,7 +33,8 @@
 - 学習セッションの Live Update（Android 17 の `MetricStyle`：目標までのカウントダウン・今日の時間・連続日数）
 - ホーム画面ウィジェット（小/中、生成プレビュー）
 - 応援キャラクター「ともしび」（息・まばたき・手ふりなどのしぐさ、達成時の一回転のお祝い。どの姿勢でも曲率のつながる線で描画）と、端末内の Gemini Nano による状況に合わせたひとこと（非対応端末ではテンプレート）
-- **ともしびとのふれあい**（タップすると跳ねる、続けてタップするとくすぐったがる・10回でくるっと回る、勉強タイマーの相棒として状態に合わせて声かけ、記録できたら紙吹雪）
+- **ともしびとのふれあい**（タップすると跳ねる、続けてタップするとくすぐったがる・10回でくるっと回る、勉強タイマーの相棒として状態に合わせて声かけ）
+- **記録したあとの「できた！」画面**（ともしびが一緒に喜び、記録した分数・今日の目標・今週の並び・連続日数が順に増えるところを見せる。タップで飛ばせる）
 - **はじめの一歩**（使い始めの14日間、ホームのチェックリストで「登録 → はじめての記録 → 目標達成 → 学習の森」まで案内。いつでも閉じられ、既存ユーザーには出さない）
 - **やさしい初期設定**（各ステップでともしびが案内。目標は候補をタップで選べ、時間に合わせてアドバイスが変わる）
 - **まずは少しだけ**（ホームから5分・10分・25分のタイマーをワンタップで開始。いつものタイマー設定は変えない）
@@ -116,9 +117,9 @@ app/src/main/java/com/harugon/manalog/
 |---|---|---|---|---|
 | ![ホーム](docs/screenshots/02_home.png) | ![カレンダー](docs/screenshots/04_calendar.png) | ![分析](docs/screenshots/06_analytics.png) | ![足あと](docs/screenshots/52_analytics_heatmap.png) | ![ダーク](docs/screenshots/09_home_dark.png) |
 
-| 勉強タイマー | タイマー動作中 | 終了して記録 | タイマーの Live Update |
-|---|---|---|---|
-| ![タイマー](docs/screenshots/40_timer.png) | ![動作中](docs/screenshots/41_timer_running.png) | ![記録](docs/screenshots/44_timer_finish.png) | ![通知](docs/screenshots/42_timer_live_update.png) |
+| 勉強タイマー | タイマー動作中 | 終了して記録 | 「できた！」画面 | タイマーの Live Update |
+|---|---|---|---|---|
+| ![タイマー](docs/screenshots/40_timer.png) | ![動作中](docs/screenshots/41_timer_running.png) | ![記録](docs/screenshots/44_timer_finish.png) | ![できた](docs/screenshots/54_record_done.png) | ![通知](docs/screenshots/42_timer_live_update.png) |
 
 | 学習セッション（Live Update） | ウィジェット |
 |---|---|

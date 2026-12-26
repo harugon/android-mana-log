@@ -178,6 +178,8 @@ data class AccentColors(
     val onBubble: Color,
     /** 主役のカードのグラデーション（左上 → 右下） */
     val hero: List<Color>,
+    /** 「できた！」画面の、灯りに照らされた空 */
+    val glowSky: Color,
 )
 
 internal val LightAccents = AccentColors(
@@ -185,6 +187,7 @@ internal val LightAccents = AccentColors(
     bubble = Color(0xFFFFEFD8),
     onBubble = Color(0xFF4A3520),
     hero = listOf(Color(0xFFD9F2D6), Color(0xFFFFF4D6), Color(0xFFFFE3C6)),
+    glowSky = Color(0xFFFFDF94),
 )
 
 internal val DarkAccents = AccentColors(
@@ -192,6 +195,7 @@ internal val DarkAccents = AccentColors(
     bubble = Color(0xFF43352A),
     onBubble = Color(0xFFFBEBD9),
     hero = listOf(Color(0xFF2E4F3A), Color(0xFF3A3526), Color(0xFF503A26)),
+    glowSky = Color(0xFF46331F),
 )
 
 val LocalAccentColors = staticCompositionLocalOf { LightAccents }

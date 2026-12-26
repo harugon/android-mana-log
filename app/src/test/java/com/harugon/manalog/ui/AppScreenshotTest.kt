@@ -230,7 +230,16 @@ class AppScreenshotTest {
         compose.waitUntilText("おつかれさまでした")
         captureWithDialog("44_timer_finish")
         compose.onNodeWithText("記録する").performClick()
+        // 記録できたら「できた！」画面（今日の目標はもう達成しているので、連続日数はそのまま）
+        compose.waitUntil(15_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            compose.onAllNodes(hasContentDescription("できた！", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntilDesc("日連続達成")
+        capture("54_record_done")
+        compose.onNodeWithText("とじる").performClick()
         compose.waitUntilText("今日の教科別")
+        assertEquals("閉じたら「できた！」画面が残らないこと", 0, compose.onAllNodes(hasContentDescription("できた！", substring = true)).fetchSemanticsNodes().size)
         compose.waitUntil(15_000) { runBlocking { app.container.settingsRepository.currentTimer() == null } }
         compose.waitForIdle()
         runBlocking {

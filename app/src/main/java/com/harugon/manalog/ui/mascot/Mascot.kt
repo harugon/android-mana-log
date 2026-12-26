@@ -317,7 +317,7 @@ fun MascotCard(
 }
 
 /** 吹き出しの改行：小さい「ょ」や「。」を行の先頭に置かず、端末が対応していれば文節で折り返す */
-private val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase)
+internal val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase)
 
 @Composable
 fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier) {

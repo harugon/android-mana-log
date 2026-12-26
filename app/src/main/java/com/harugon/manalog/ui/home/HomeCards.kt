@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,7 +75,7 @@ import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ProgressRing
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.animateProgress
-import com.harugon.manalog.ui.common.dayCellColors
+import com.harugon.manalog.ui.common.DayBadge
 import com.harugon.manalog.ui.common.rememberNow
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.groups.GoalProgressRow
@@ -350,7 +349,6 @@ internal fun WeekCard(s: StatsBundle, onOpenDay: (LocalDate) -> Unit) {
 
 @Composable
 private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
-    val (bg, fg) = dayCellColors(d)
     val label = "${Format.dateShort(d.date)} ${Format.statusLabel(d.status)} ${Format.duration(d.totalSeconds)}"
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -367,27 +365,7 @@ private fun WeekDay(d: DayStats, isToday: Boolean, onClick: () -> Unit) {
             fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
         )
         Spacer(Modifier.height(4.dp))
-        // 達成した日はクッキー型にして、色だけでなく形でも達成がわかるようにする
-        val cellShape = if (d.achieved) ExpressiveShapes.badge else CircleShape
-        Box(
-            Modifier
-                .size(38.dp)
-                .clip(cellShape)
-                .background(bg)
-                .border(
-                    width = if (isToday) 2.dp else 1.dp,
-                    color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    shape = cellShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                Format.statusSymbol(d.status).ifEmpty { d.date.dayOfMonth.toString() },
-                color = fg,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-            )
-        }
+        DayBadge(d, isToday)
         if (isToday) {
             Spacer(Modifier.height(2.dp))
             Box(Modifier.size(width = 16.dp, height = 3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))

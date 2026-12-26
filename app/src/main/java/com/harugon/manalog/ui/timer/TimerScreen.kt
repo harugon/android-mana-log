@@ -105,7 +105,6 @@ import com.harugon.manalog.ui.groups.GoalProgressRow
 import com.harugon.manalog.ui.groups.GroupColors
 import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.groups.SubjectChips
-import com.harugon.manalog.ui.mascot.ConfettiOverlay
 import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.theme.LocalStatusColors
 
@@ -137,18 +136,6 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
     var resumeAfterFinish by remember { mutableStateOf(false) }
     var autoFinishShownFor by rememberSaveable { mutableStateOf<Long?>(null) }
     val haptics = rememberHaptics()
-
-    // 記録できたら紙吹雪（画面を開いた時点の回数は数えない）
-    val recorded by vm.recordedPulse.collectAsStateWithLifecycle()
-    var seenPulse by rememberSaveable { mutableIntStateOf(recorded) }
-    var confettiKey by remember { mutableIntStateOf(0) }
-    LaunchedEffect(recorded) {
-        if (recorded > seenPulse) {
-            confettiKey++
-            haptics.celebrate()
-        }
-        seenPulse = recorded
-    }
 
     // 動いている間だけ細かく時計を進める
     val now by rememberNow(intervalMillis = 250, active = active?.isRunning == true)
@@ -277,13 +264,11 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
                 idleMode = mode,
                 level = s.growth.level.level,
                 animate = s.snapshot.settings.growth.animation,
-                celebrateKey = confettiKey,
             )
 
             TodaySubjects(s, pendingMillis = display?.focusMillis(now) ?: 0L, pendingGroupId = display?.groupId)
             Spacer(Modifier.height(24.dp))
         }
-        ConfettiOverlay(trigger = confettiKey, modifier = Modifier.padding(padding))
     }
 
     if (showSettings) {
@@ -654,14 +639,14 @@ private fun TodaySubjects(s: StatsBundle, pendingMillis: Long, pendingGroupId: L
 
 /** 勉強タイマーの相棒のともしび。タイマーの状態に合わせて声をかける（タップで別のひとこと） */
 @Composable
-private fun TimerCompanion(state: StudyTimerState?, idleMode: TimerMode, level: Int, animate: Boolean, celebrateKey: Int) {
+private fun TimerCompanion(state: StudyTimerState?, idleMode: TimerMode, level: Int, animate: Boolean) {
     var taps by rememberSaveable { mutableIntStateOf(0) }
     val scene = TimerCheer.scene(state)
     MascotCard(
         message = TimerCheer.line(scene, state?.mode ?: idleMode, seed = taps + (state?.round ?: 0)),
         mood = TimerCheer.mood(scene),
         aiGenerated = false,
-        celebrateKey = celebrateKey,
+        celebrateKey = 0,
         onTap = { taps++ },
         level = level,
         animate = animate,
