@@ -22,6 +22,7 @@ import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.mascot.TomoshibiPose
 import com.harugon.manalog.ui.mascot.drawTomoshibi
+import com.harugon.manalog.ui.mascot.still
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -57,7 +58,7 @@ object ForestRenderer {
             drawForestSkyAmbient(scene, FOREST_STILL_T)
             drawForestLand(scene)
             drawForestGroundAmbient(scene, FOREST_STILL_T)
-            if (withMascot) inRect(mascotRect(mascotX)) { drawTomoshibi(TomoshibiPose(mood = mood, level = level, orbit = 0.1f)) }
+            if (withMascot) inRect(mascotRect(mascotX)) { drawTomoshibi(TomoshibiPose.still(mood, level)) }
         }
         return img.asAndroidBitmap()
     }
@@ -65,7 +66,7 @@ object ForestRenderer {
     fun renderMascot(level: Int, mood: MascotMood, sizePx: Int): Bitmap {
         val img = ImageBitmap(sizePx, sizePx)
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(sizePx.toFloat(), sizePx.toFloat())) {
-            drawTomoshibi(TomoshibiPose(mood = mood, level = level, orbit = 0.1f))
+            drawTomoshibi(TomoshibiPose.still(mood, level))
         }
         return img.asAndroidBitmap()
     }

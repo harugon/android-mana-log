@@ -18,6 +18,8 @@ import com.harugon.manalog.MainActivity
 import com.harugon.manalog.ManaLogApp
 import com.harugon.manalog.data.local.UsageSessionEntity
 import com.harugon.manalog.domain.logic.TimeInterval
+import com.harugon.manalog.ui.mascot.TomoshibiPose
+import com.harugon.manalog.ui.mascot.still
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -273,7 +275,9 @@ class AppScreenshotTest {
                         ) {
                             com.harugon.manalog.ui.mascot.ConfettiOverlay(trigger = 7, previewElapsedMillis = 520)
                             com.harugon.manalog.ui.mascot.Tomoshibi(
-                                com.harugon.manalog.domain.logic.MascotMood.CELEBRATE, celebrateKey = 0, size = 120.dp, previewJump = -0.22f,
+                                com.harugon.manalog.domain.logic.MascotMood.CELEBRATE, celebrateKey = 0, size = 120.dp,
+                                previewPose = TomoshibiPose.still(com.harugon.manalog.domain.logic.MascotMood.CELEBRATE)
+                                    .copy(lift = 44f, stretch = 1.06f, reach = 0.35f, armLeft = 60f, armRight = 60f),
                             )
                         }
                         }

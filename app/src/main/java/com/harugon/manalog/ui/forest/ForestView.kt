@@ -45,11 +45,10 @@ import com.harugon.manalog.ui.common.rememberReducedMotion
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * ともしびが森を散歩する道のり。位置（幅に対する割合）と、そこで立ち止まる秒数。
- * 時刻 t（秒）から位置・傾き・視線を決めるため、アニメーションの継ぎ目がない。
+ * 時刻 t（秒）から位置・歩く速さ・視線を決めるため、アニメーションの継ぎ目がない。
  */
 internal object Wander {
     private data class Stop(val x: Float, val hold: Float)
@@ -64,7 +63,8 @@ internal object Wander {
     }
     val period: Float = stops.sumOf { it.hold.toDouble() }.toFloat() + moves.sum()
 
-    data class Frame(val x: Float, val hop: Float, val tilt: Float, val look: Float, val walking: Boolean)
+    /** [walk] は歩く速さと向き（-1..1）。歩き始めと終わりはゆっくりになり、足どりもそれに合わせる */
+    data class Frame(val x: Float, val walk: Float, val look: Float)
 
     fun at(t0: Float): Frame {
         var t = ((t0 % period) + period) % period
@@ -73,7 +73,7 @@ internal object Wander {
             if (t < s.hold) {
                 // 立ち止まっている間はきょろきょろする
                 val look = if (t > s.hold * 0.4f && t < s.hold * 0.75f) (if (i % 2 == 0) 1f else -1f) * 0.8f else 0f
-                return Frame(s.x, 0f, 0f, look, walking = false)
+                return Frame(s.x, 0f, look)
             }
             t -= s.hold
             val m = moves[i]
@@ -82,12 +82,11 @@ internal object Wander {
                 val p = t / m
                 val eased = p * p * (3 - 2 * p)
                 val dir = if (next.x > s.x) 1f else -1f
-                val hop = abs(sin(t / 0.45f * Math.PI.toFloat()))
-                return Frame(s.x + (next.x - s.x) * eased, hop, dir * 7f, dir, walking = true)
+                return Frame(s.x + (next.x - s.x) * eased, dir * 4 * p * (1 - p), dir * 0.6f)
             }
             t -= m
         }
-        return Frame(stops[0].x, 0f, 0f, 0f, walking = false)
+        return Frame(stops[0].x, 0f, 0f)
     }
 }
 
@@ -155,14 +154,13 @@ fun ForestView(
         }
 
         val moving = wander && !still && mood != MascotMood.SLEEPY
-        fun frame(): Wander.Frame = if (moving) Wander.at(walkClock) else Wander.Frame(0.5f, 0f, 0f, 0f, walking = false)
+        fun frame(): Wander.Frame = if (moving) Wander.at(walkClock) else Wander.Frame(0.5f, 0f, 0f)
 
         val sidePx = heightPx * ForestLayout.MASCOT_HEIGHT
         val mascotModifier = Modifier
             .offset {
-                val f = frame()
-                val x = widthPx * f.x - sidePx / 2
-                val y = heightPx * ForestLayout.GROUND_Y - sidePx * 0.97f - f.hop * sidePx * 0.06f
+                val x = widthPx * frame().x - sidePx / 2
+                val y = heightPx * ForestLayout.GROUND_Y - sidePx * 0.97f
                 IntOffset(x.roundToInt(), y.roundToInt())
             }
             .then(
@@ -170,6 +168,7 @@ fun ForestView(
                     Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onTomoshibiTap)
                 } else Modifier
             )
+        var shown by remember { mutableStateOf<String?>(null) }
         Box(mascotModifier) {
             Tomoshibi(
                 mood = mood,
@@ -177,13 +176,13 @@ fun ForestView(
                 size = mascotSide,
                 level = level,
                 animate = !still,
-                tilt = { frame().tilt },
+                walk = { frame().walk },
                 look = { frame().look },
+                speech = shown,
             )
         }
 
         // 吹き出し（ともしびの頭上についていく）
-        var shown by remember { mutableStateOf<String?>(null) }
         var bubbleKey by remember { mutableIntStateOf(0) }
         LaunchedEffect(speech, celebrateKey) {
             if (speech == null) return@LaunchedEffect

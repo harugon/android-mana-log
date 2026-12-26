@@ -666,6 +666,8 @@ private fun TimerCompanion(state: StudyTimerState?, idleMode: TimerMode, level: 
         level = level,
         animate = animate,
         size = 64.dp,
+        // 集中しているあいだは、息とまばたきだけにして静かに見守る
+        calm = scene == TimerCheer.Scene.FOCUS,
     )
 }
 
