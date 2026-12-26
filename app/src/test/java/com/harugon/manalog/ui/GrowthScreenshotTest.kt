@@ -89,6 +89,37 @@ class GrowthScreenshotTest {
 
     // ---------- 絵の一覧 ----------
 
+    /** ともしびの動きのコマ送り。上から、タップ・くすぐり・お祝い・歩く */
+    @Test
+    fun motionSheet() {
+        val step = 160
+        val columns = 10
+        val rows = listOf<Triple<MascotMood, Float, (TomoshibiMotion) -> Unit>>(
+            Triple(MascotMood.IDLE, 0.06f) { it.poke() },
+            Triple(MascotMood.CHEER, 0.08f) { it.tickle() },
+            Triple(MascotMood.CELEBRATE, 0.11f) { it.celebrate() },
+            Triple(MascotMood.IDLE, 0.09f) { it.walk = 1f },
+        )
+        val motions = Bitmap.createBitmap(step * columns, (step + 40) * rows.size, Bitmap.Config.ARGB_8888)
+        val motionCanvas = androidx.compose.ui.graphics.Canvas(motions.asImageBitmap())
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, motionCanvas, Size(motions.width.toFloat(), motions.height.toFloat())) {
+            drawRect(androidx.compose.ui.graphics.Color(0xFFFFFBF2))
+            rows.forEachIndexed { row, (mood, interval, start) ->
+                val motion = TomoshibiMotion(mood, seed = 3).apply { calm = true }
+                repeat(60) { motion.advance(1f / 60f) }
+                start(motion)
+                repeat(columns) { col ->
+                    val left = (col * step).toFloat()
+                    val top = (row * (step + 40) + 40).toFloat()
+                    inset(left, top, size.width - left - step, size.height - top - step) { drawTomoshibi(motion.pose) }
+                    motion.advance(interval / 2)
+                    motion.advance(interval / 2)
+                }
+            }
+        }
+        save(motions, "53_tomoshibi_motion")
+    }
+
     @Test
     fun artSheets() {
         // ともしび Lv.1〜10
@@ -105,34 +136,6 @@ class GrowthScreenshotTest {
             }
         }
         save(levels, "20_tomoshibi_levels")
-
-        // ともしびの動き（コマ送り）：タップ・くすぐり・お祝い・歩く
-        val step = 160
-        val columns = 10
-        val rows = listOf<Triple<MascotMood, Float, (TomoshibiMotion) -> Unit>>(
-            Triple(MascotMood.IDLE, 0.06f) { it.poke() },
-            Triple(MascotMood.CHEER, 0.08f) { it.tickle() },
-            Triple(MascotMood.CELEBRATE, 0.11f) { it.celebrate() },
-            Triple(MascotMood.IDLE, 0.09f) { it.walk = 1f },
-        )
-        val motions = Bitmap.createBitmap(step * columns, (step + 40) * rows.size, Bitmap.Config.ARGB_8888)
-        val sheet = androidx.compose.ui.graphics.Canvas(motions.asImageBitmap())
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, sheet, Size(motions.width.toFloat(), motions.height.toFloat())) {
-            drawRect(androidx.compose.ui.graphics.Color(0xFFFFFBF2))
-            rows.forEachIndexed { row, (mood, interval, start) ->
-                val motion = TomoshibiMotion(mood, seed = 3).apply { calm = true }
-                repeat(60) { motion.advance(1f / 60f) }
-                start(motion)
-                repeat(columns) { col ->
-                    val left = (col * step).toFloat()
-                    val top = (row * (step + 40) + 40).toFloat()
-                    inset(left, top, size.width - left - step, size.height - top - step) { drawTomoshibi(motion.pose) }
-                    motion.advance(interval / 2)
-                    motion.advance(interval / 2)
-                }
-            }
-        }
-        save(motions, "53_tomoshibi_motion")
 
         // 森 Lv.1〜10（昼）
         val w = 480
