@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.logic.Greeting
+import com.harugon.manalog.domain.logic.TodayStart
 import com.harugon.manalog.domain.model.CoverageStatus
 import com.harugon.manalog.ui.CheerUi
 import com.harugon.manalog.ui.MainViewModel
@@ -129,13 +128,6 @@ fun HomeScreen(
                 },
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showManual = true },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("手動で記録") },
-            )
-        },
     ) { padding ->
         val s = stats
         if (s == null) {
@@ -184,6 +176,28 @@ fun HomeScreen(
                 }
                 // 今日の状況（進み具合・連続達成）をいちばん目立つ位置に
                 TodayHeroCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
+                // 次にやることを1つだけ、すぐ下に
+                val measuring = system.usageGranted
+                val start = remember(s, measuring) {
+                    TodayStart.plan(
+                        today = s.today,
+                        apps = s.enabledApps.map { TodayStart.App(it.packageName, it.displayName) },
+                        usage = s.snapshot.usage,
+                        manual = s.snapshot.manual,
+                        canMeasure = measuring,
+                    )
+                }
+                TodayStartSection(
+                    start = start.takeIf { timer == null },
+                    subjectName = s.snapshot.settings.timer.lastGroupId?.let { id -> s.snapshot.groups.firstOrNull { it.id == id }?.name },
+                    appIcon = vm::appIcon,
+                    onOpenApp = {
+                        haptics.confirm()
+                        launchApp(it)
+                    },
+                    onQuickStart = ::quickStart,
+                    onManual = { showManual = true },
+                )
                 cheer?.let { c ->
                     MascotSection(
                         s, c, vm, celebrateKey,
@@ -205,7 +219,7 @@ fun HomeScreen(
                     onQuickStart = ::quickStart,
                 )
                 WeekCard(s, onOpenDay)
-                Spacer(Modifier.height(88.dp))
+                Spacer(Modifier.height(24.dp))
             }
         }
         ConfettiOverlay(trigger = celebrateKey, modifier = Modifier.padding(padding))

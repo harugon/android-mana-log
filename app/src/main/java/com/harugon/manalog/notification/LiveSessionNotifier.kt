@@ -25,7 +25,7 @@ class LiveSessionNotifier(private val context: Context) {
     fun createChannel() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_LIVE, "学習セッション", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "「学習をはじめる」から目標達成までの残り時間をライブ表示します"
+                description = "ホームから学習アプリを開いたとき、目標達成までの残り時間をライブ表示します"
                 setSound(null, null)
                 enableVibration(false)
             }

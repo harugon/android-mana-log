@@ -118,7 +118,8 @@ class FirstDayScreenshotTest {
         capture("48_mascot_tickle")
 
         // ---- 「5分だけ」：いつものタイマー設定は変えずに5分のカウントダウン ----
-        compose.onNode(hasContentDescription("5分のタイマーをすぐに始める")).performScrollTo().performClick()
+        // 学習アプリが未登録なので、「今日やること」のボタンはタイマーになる
+        compose.onNodeWithText("5分だけはじめる").performScrollTo().performClick()
         compose.waitUntilDesc("残り")
         runBlocking {
             val t = app.container.settingsRepository.currentTimer()!!

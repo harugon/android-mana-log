@@ -5,7 +5,7 @@ import com.harugon.manalog.data.prefs.LiveSessionState
 /**
  * 学習セッション（Live Update）の状態判定。
  *
- * ユーザーが「学習をはじめる」を押したときだけ開始し（Live Update はユーザー起点の活動に限る）、
+ * ユーザーがホームなどから学習アプリを開いたときだけ開始し（Live Update はユーザー起点の活動に限る）、
  * 目標達成・終了操作・長時間の停止で終了する。
  */
 object LiveSessionPlanner {

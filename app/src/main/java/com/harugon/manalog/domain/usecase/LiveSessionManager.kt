@@ -27,7 +27,7 @@ class LiveSessionManager(
     data class Result(val achievedShown: Boolean)
 
     /**
-     * 「学習をはじめる」から呼ぶ。開始できた場合 true。
+     * ホームで学習アプリを開くときに呼ぶ。開始できた場合 true。
      * 設定でオフ・通知権限なし・今日の目標を達成済みの場合は開始しない。
      */
     suspend fun start(packageName: String?, now: Long = System.currentTimeMillis()): Boolean {

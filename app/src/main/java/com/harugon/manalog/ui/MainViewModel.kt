@@ -229,7 +229,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * 「学習をはじめる」：学習セッション（Live Update）を開始し、起動する対象アプリのIntentを返す。
+     * 学習アプリをひらく：学習セッション（Live Update）を開始し、起動する対象アプリのIntentを返す。
      * 起動できるアプリがない場合は null（アプリ選択画面へ）。
      */
     suspend fun startStudy(preferred: String? = null): Intent? {

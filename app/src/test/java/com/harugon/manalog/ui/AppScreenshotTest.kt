@@ -79,6 +79,12 @@ class AppScreenshotTest {
         compose.waitUntilText("連続達成")
         compose.waitForIdle()
         capture("02_home")
+        // 「今日やること」のボタンは1つ。手動の記録は、その下の小さなボタンから
+        compose.onNodeWithText("AnkiDroidでつづける").performScrollTo()
+        compose.onNodeWithText("手動で記録").performScrollTo().performClick()
+        compose.waitUntilText("キャンセル")
+        compose.onNodeWithText("キャンセル").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("今週の記録").performScrollTo()
         capture("03_home_scrolled")
 
