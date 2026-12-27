@@ -51,6 +51,9 @@ class CheerServiceTest {
         var generations = 0
         var gate: CompletableDeferred<Unit>? = null
 
+        /** 何回目の頼みかに応じた返事 */
+        var next: (Int) -> CheerGenerator.Result = { result }
+
         override suspend fun status(): CheerGenerator.StatusResult =
             if (downloads > 0 && statusAfterDownload != null) CheerGenerator.StatusResult(statusAfterDownload!!) else status
 
@@ -64,7 +67,7 @@ class CheerServiceTest {
 
         override suspend fun generate(system: String, prompt: String): CheerGenerator.Result {
             generations++
-            return result
+            return next(generations)
         }
 
         override suspend fun diagnostics(): String = "診断"
@@ -95,7 +98,7 @@ class CheerServiceTest {
         val s = service(gen)
         s.refreshInForeground(repo.current(), ctx, now)
         assertEquals(1, gen.downloads)
-        assertEquals(1, gen.generations)
+        assertEquals("場面を分けて頼む", 3, gen.generations)
         assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
     }
 
@@ -189,6 +192,36 @@ class CheerServiceTest {
         s.refreshInForeground(repo.current(), ctx, now)
         assertEquals(CheerService.AiState.FAILED, s.aiState.value)
         assertEquals(ErrorCodes.UNUSABLE_RESPONSE, s.lastError.value)
+        assertEquals("足りない分をもう一度だけ頼む", 4, gen.generations)
+        // 次に直せるように、返事の様子が詳しい情報に残る
+        val details = s.details.value.orEmpty()
+        assertTrue(details, details.contains("使えた文: 0（必要 4）"))
+        assertTrue(details, details.contains("返事の先頭: ごめんなさい、うまく作れませんでした。"))
+    }
+
+    /** 途中で AI を使えなくなっても、そこまでの文が足りていれば使う */
+    @Test
+    fun keepsLinesMadeBeforeAFailure() = runBlocking {
+        val gen = FakeGenerator(result = CheerGenerator.Result.Text(goodText)).apply {
+            next = { n -> if (n == 1) result else CheerGenerator.Result.Failed(ErrorCodes.BACKGROUND_USE_BLOCKED) }
+        }
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(2, gen.generations)
+        assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
+        assertNull(s.lastError.value)
+    }
+
+    /** 最初の返事が崩れていても、頼み直して足りれば使う */
+    @Test
+    fun askingAgainFillsMissingLines() = runBlocking {
+        val gen = FakeGenerator().apply {
+            next = { n -> CheerGenerator.Result.Text(if (n == 4) goodText else "うまく作れませんでした。") }
+        }
+        val s = service(gen)
+        s.refreshInForeground(repo.current(), ctx, now)
+        assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
+        assertNull(s.details.value)
     }
 
     @Test
@@ -209,7 +242,7 @@ class CheerServiceTest {
         gen.gate!!.complete(Unit)
         first.await()
         assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
-        assertEquals(1, gen.generations)
+        assertEquals(3, gen.generations)
     }
 
     @Test

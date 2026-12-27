@@ -97,14 +97,22 @@ class CheerService(
         try {
             if (force) _aiState.value = AiState.CHECKING
             refreshLocked(settings, ctx, now, force)
-            _details.value = if (_aiState.value in PROBLEM_STATES) generator.diagnostics() else null
+            _details.value = if (_aiState.value in PROBLEM_STATES) {
+                listOfNotNull(generator.diagnostics(), replyReport).joinToString("\n")
+            } else {
+                null
+            }
         } finally {
             mutex.unlock()
         }
     }
 
+    /** 使えなかった返事の様子。返事はともしびのひとことの案で、学習時間やアプリの名前は含まない */
+    private var replyReport: String? = null
+
     private suspend fun refreshLocked(settings: AppSettings, ctx: CheerContext, now: Long, force: Boolean) {
         val hasToday = settings.cheerCache?.date == ctx.date.toString()
+        replyReport = null
         val status = generator.status()
         when (status.status) {
             CheerGenerator.Status.UNSUPPORTED, CheerGenerator.Status.UNAVAILABLE, CheerGenerator.Status.CHECK_FAILED -> {
@@ -149,23 +157,61 @@ class CheerService(
         }
         store.recordAttempt(now)
         _aiState.value = AiState.GENERATING
-        when (val r = generator.generate(CheerPrompt.SYSTEM, CheerPrompt.build(ctx))) {
-            is CheerGenerator.Result.Text -> {
-                val parsed = CheerPrompt.parse(r.text)
-                if (parsed.size >= MIN_ACCEPTED) {
-                    store.saveCache(CheerCache(ctx.date.toString(), CheerPrompt.encode(parsed), generator.modelName()))
-                    _lastError.value = null
-                    _aiState.value = AiState.ACTIVE
-                } else {
-                    _lastError.value = ErrorCodes.UNUSABLE_RESPONSE
-                    _aiState.value = if (hasToday) AiState.ACTIVE else AiState.FAILED
+        val made = make(ctx)
+        if (made.lines.size >= MIN_ACCEPTED) {
+            store.saveCache(CheerCache(ctx.date.toString(), CheerPrompt.encode(made.lines), generator.modelName()))
+            _lastError.value = null
+            _aiState.value = AiState.ACTIVE
+        } else {
+            replyReport = made.report
+            _lastError.value = made.errorCode ?: ErrorCodes.UNUSABLE_RESPONSE
+            _aiState.value = if (hasToday) AiState.ACTIVE else AiState.FAILED
+        }
+    }
+
+    private class Made(val lines: Map<CheerSituation, String>, val errorCode: Int?, val report: String?)
+
+    /**
+     * 場面を分けて頼み、使える文を集める。ひととおり頼んでも足りなければ、足りない場面をもう一度だけ頼む。
+     * 途中で AI を使えなくなったら（混雑・回数の上限・画面を離れたなど）、そこまでに集めた分で終える。
+     */
+    private suspend fun make(ctx: CheerContext): Made {
+        val lines = LinkedHashMap<CheerSituation, String>()
+        val rejected = LinkedHashMap<CheerPrompt.Reject, Int>()
+        val replies = mutableListOf<CheerGenerator.Result.Text>()
+        var error: Int? = null
+
+        /** 続けて頼めるなら true */
+        suspend fun ask(situations: List<CheerSituation>): Boolean =
+            when (val r = generator.generate(CheerPrompt.SYSTEM, CheerPrompt.build(ctx, situations))) {
+                is CheerGenerator.Result.Text -> {
+                    replies += r
+                    val reading = CheerPrompt.read(r.text)
+                    reading.lines.forEach { (k, v) -> lines.putIfAbsent(k, v) }
+                    reading.rejected.forEach { (k, n) -> rejected[k] = (rejected[k] ?: 0) + n }
+                    true
+                }
+                is CheerGenerator.Result.Failed -> {
+                    error = r.errorCode ?: ErrorCodes.UNKNOWN
+                    r.errorCode == ErrorCodes.EMPTY_RESPONSE
                 }
             }
-            is CheerGenerator.Result.Failed -> {
-                _lastError.value = r.errorCode
-                _aiState.value = if (hasToday) AiState.ACTIVE else AiState.FAILED
+
+        val batches = CheerPrompt.batches(ctx)
+        val finished = batches.all { ask(it) }
+        if (finished && lines.size < MIN_ACCEPTED) {
+            ask(batches.flatten().filter { it !in lines }.take(CheerPrompt.BATCH_SIZE))
+        }
+
+        val report = replies.firstOrNull()?.let { first ->
+            buildString {
+                appendLine("使えた文: ${lines.size}（必要 $MIN_ACCEPTED）")
+                if (rejected.isNotEmpty()) appendLine("外した文: " + rejected.entries.joinToString("、") { "${it.key.label} ${it.value}" })
+                appendLine("返事の長さ: " + replies.joinToString("、") { "${it.text.length}文字" + if (it.truncated) "（途中で終了）" else "" })
+                append("返事の先頭: ${first.text.trim().take(REPLY_EXCERPT).replace("\n", " / ")}")
             }
         }
+        return Made(lines, error, report)
     }
 
     suspend fun disable() {
@@ -179,6 +225,8 @@ class CheerService(
         const val RETRY_INTERVAL_MILLIS = 3 * 60 * 60_000L
         /** 採用するために必要な、条件を満たした文の数 */
         const val MIN_ACCEPTED = 4
+        /** 詳しい情報に載せる、返事の先頭の文字数 */
+        const val REPLY_EXCERPT = 200
         /** 理由と「もう一度調べる」を出す状態 */
         val PROBLEM_STATES = setOf(AiState.UNSUPPORTED, AiState.UNAVAILABLE, AiState.CHECK_FAILED, AiState.FAILED)
     }

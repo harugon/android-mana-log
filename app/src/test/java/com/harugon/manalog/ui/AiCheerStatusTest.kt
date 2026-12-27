@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -83,6 +84,16 @@ class AiCheerStatusTest {
         compose.onNodeWithText("確認できませんでした").assertExists()
         compose.onAllNodesWithText("この端末では利用できません").assertCountEquals(0)
         capture("61_ai_status_check_failed")
+
+        // 長い状態でも「状態」と重ならない（v1.4.6 では「状態」が縦に折れて重なっていた）
+        state = AiState.FAILED
+        error = ErrorCodes.UNUSABLE_RESPONSE
+        compose.waitForIdle()
+        val label = compose.onNodeWithText("状態", useUnmergedTree = true).getBoundsInRoot()
+        val value = compose.onNodeWithText("作成できませんでした", substring = true, useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("$label $value", label.right <= value.left)
+        assertTrue("「状態」が横1行に収まる: $label", label.right - label.left > label.bottom - label.top)
+        capture("62_ai_status_failed")
 
         // 使えているときは、詳しい情報も「もう一度調べる」も出さない
         state = AiState.ACTIVE
