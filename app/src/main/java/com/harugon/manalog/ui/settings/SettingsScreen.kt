@@ -319,9 +319,10 @@ private fun NavRow(title: String, subtitle: String?, destructive: Boolean = fals
 
 @Composable
 private fun StatusLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Text(label, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value)
+    // 値が長いときは、名前を縮めずに値のほうを折り返す
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
     }
 }
 

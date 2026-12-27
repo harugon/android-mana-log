@@ -8,22 +8,22 @@ import java.time.LocalDate
  * 通知の本文やホームの吹き出しに使う。AI（Gemini Nano）で作った文があればそれを、なければテンプレートを使う。
  * 事実（残り時間など）は通知タイトル側に決定的な文で出し、ひとことには数字を入れない。
  */
-enum class CheerSituation(val label: String) {
-    MORNING("朝"),
-    NOT_STARTED("未学習"),
-    GOAL_REMAINING("あと少し"),
-    STREAK_KEEP("連続"),
-    RESUME("再開"),
-    ACHIEVEMENT("達成"),
-    HOME_START("ホーム開始"),
-    HOME_PROGRESS("ホーム途中"),
-    HOME_DONE("ホーム達成"),
-    HOME_NIGHT("夜"),
-    HOME_REST("休息日"),
-    HOME_RETURN("おかえり"),
-    NEAR_LEVEL_UP("成長間近"),
-    LEVEL_UP("成長"),
-    TREASURE("記念"),
+enum class CheerSituation(val label: String, val hint: String) {
+    MORNING("朝", "朝のあいさつと、軽いさそい"),
+    NOT_STARTED("未学習", "今日はまだ勉強していない"),
+    GOAL_REMAINING("あと少し", "今日の目標までもう少し"),
+    STREAK_KEEP("連続", "続けてきた記録を今日もつなぐ"),
+    RESUME("再開", "しばらく休んだあとの再開"),
+    ACHIEVEMENT("達成", "今日の目標を達成したお祝い"),
+    HOME_START("ホーム開始", "これから今日の勉強を始める"),
+    HOME_PROGRESS("ホーム途中", "今日の勉強の途中"),
+    HOME_DONE("ホーム達成", "今日の分をやりきった"),
+    HOME_NIGHT("夜", "夜おそいので休もうとすすめる"),
+    HOME_REST("休息日", "今日はお休みの日"),
+    HOME_RETURN("おかえり", "久しぶりに戻ってきた"),
+    NEAR_LEVEL_UP("成長間近", "ともしびがもうすぐ成長する"),
+    LEVEL_UP("成長", "ともしびと森が成長した"),
+    TREASURE("記念", "記念の宝物が増えた"),
     ;
 
     companion object {
@@ -207,7 +207,14 @@ object CheerPrompt {
 
     private val BANNED = listOf("ダメ", "だめ", "サボ", "さぼ", "怠", "失格", "最低", "バカ", "ばか", "情けな", "恥", "罰", "http", "www")
 
-    fun build(ctx: CheerContext): String {
+    /** 1回に頼む場面の数。小さなモデルは一度に多くを頼むと形式が崩れやすいので、分けて頼む */
+    const val BATCH_SIZE = 5
+
+    /** 頼む順に分けた場面。いまホームに出る場面を最初にする（途中で終わっても使えるように） */
+    fun batches(ctx: CheerContext): List<List<CheerSituation>> =
+        (listOf(ctx.homeSituation()) + CheerSituation.entries).distinct().chunked(BATCH_SIZE)
+
+    fun build(ctx: CheerContext, situations: List<CheerSituation>): String {
         val dow = "日月火水木金土"[ctx.date.dayOfWeek.let { if (it == DayOfWeek.SUNDAY) 0 else it.value }]
         val situation = buildString {
             append("${dow}曜日。")
@@ -217,47 +224,125 @@ object CheerPrompt {
             append(if (ctx.goalMinutes <= 15) "1日の目標は短めの時間。" else "1日の目標はしっかりめの時間。")
         }
         return buildString {
-            appendLine("今日の状況：$situation")
-            appendLine("次の各場面でユーザーに表示する、ともしびのひとことを日本語で1つずつ作ってください。")
-            appendLine("ルール：")
+            appendLine("## 今日の状況")
+            appendLine(situation)
+            appendLine("## お願い")
+            appendLine("下の場面ごとに、ともしびがユーザーにかけるひとことを日本語で1つずつ書いてください。")
+            appendLine("## 場面")
+            situations.forEach { appendLine("${it.label}（${it.hint}）") }
+            appendLine("## ルール")
             appendLine("- 1つにつき40文字以内、1〜2文")
             appendLine("- 親しみのある話し言葉（「〜だよ」「〜しよう」など）")
             appendLine("- ユーザーを責めない、プレッシャーをかけない")
             appendLine("- 数字・時刻・絵文字は使わない")
-            appendLine("- 行の先頭に番号や記号を付けない")
-            appendLine("出力は次の形式の行だけにして、説明は書かないでください。")
-            CheerSituation.entries.forEach { appendLine("${it.label}：") }
+            appendLine("- 1つの場面を1行で、「場面の名前：ひとこと」の形で書く。前置きや説明は書かない")
+            // 例は、使わない場面の名前にする（そのまま写されても、読み取りで無視される）
+            appendLine("## 書き方の例")
+            appendLine("雨の日：雨の音を聞きながら、のんびり進もうね。")
+            appendLine("旅行中：旅先でも、ちょっとのぞいてくれてうれしいな！")
         }.trim()
     }
 
-    /** 「ラベル：文」の行を読み取り、条件を満たす文だけを返す */
-    fun parse(raw: String): Map<CheerSituation, String> {
-        val out = LinkedHashMap<CheerSituation, String>()
-        raw.lineSequence().forEach { line0 ->
-            // 行頭の箇条書き・番号（「- 」「1. 」「(1)」「①」など）は読み飛ばす
-            val line = line0.trim().replace(LEADING_MARK, "")
-            val idx = line.indexOfFirst { it == '：' || it == ':' }
-            if (idx <= 0) return@forEach
-            val label = line.substring(0, idx).replace("*", "").trim().trim('【', '】', '「', '」', '[', ']', '#', ' ')
-            val situation = CheerSituation.byLabel(label) ?: return@forEach
-            val text = clean(line.substring(idx + 1))
-            if (situation !in out && isAcceptable(text)) out[situation] = text
-        }
-        return out
+    /** 文を使わなかった理由 */
+    enum class Reject(val label: String) {
+        LENGTH("長さ"),
+        DIGIT("数字入り"),
+        BANNED("使わない言葉"),
+        NOT_JAPANESE("日本語でない"),
     }
+
+    /** 返事を読み取った結果。[rejected] は、場面は分かったが条件に合わず使わなかった文の数 */
+    data class Reading(val lines: Map<CheerSituation, String>, val rejected: Map<Reject, Int>)
+
+    fun parse(raw: String): Map<CheerSituation, String> = read(raw).lines
+
+    /**
+     * 返事から場面ごとの文を取り出す。頼んだ形は「場面の名前：文」の行だが、モデルは形を崩すことがあるため、次も読み取る。
+     * - 番号・箇条書き・太字・かっこ付きの名前、表（| 朝 | 文 |）、JSON（"朝": "文"）
+     * - 名前だけの行の次に文がある
+     * - 1行に複数の場面が続く
+     */
+    fun read(raw: String): Reading {
+        val out = LinkedHashMap<CheerSituation, String>()
+        val rejected = LinkedHashMap<Reject, Int>()
+        var pending: CheerSituation? = null
+        raw.replace(INLINE_LABEL, "\n").lineSequence().forEach { line0 ->
+            val line = line0.trim()
+            val m = LABELED.find(line)
+            // 場面の名前でない見出しが来たら、前の場面の文は書かれていないとみなす
+            if (m == null && line.startsWith("#")) pending = null
+            val situation = m?.let { CheerSituation.byLabel(it.groupValues[1]) } ?: pending ?: return@forEach
+            val full = clean(if (m != null) line.substring(m.range.last + 1) else line.replace(LEADING_MARK, ""))
+            if (full.isEmpty()) {
+                // 名前だけの行。文は次の行にある
+                pending = situation
+                return@forEach
+            }
+            pending = null
+            if (situation in out) return@forEach
+            val text = shorten(full)
+            val why = if (hasBannedWord(full)) Reject.BANNED else rejectReason(text)
+            if (why == null) out[situation] = text else rejected[why] = (rejected[why] ?: 0) + 1
+        }
+        return Reading(out, rejected)
+    }
+
+    private val LABELS = CheerSituation.entries.map { it.label }.sortedByDescending { it.length }.joinToString("|")
+
+    /** 行頭の「場面の名前」と区切り。名前のあとに区切りも行末もかっこの閉じもなければ、ただの文とみなす */
+    private val LABELED = Regex(
+        "^[\\s\\-・*•#>|｜\"'「『【\\[(（\\{`]*(?:[0-9０-９]{1,2}[).）．、:：]?|[①-⑳])?[\\s\\-・*•#|｜\"'「『【\\[(（\\{`]*" +
+            "($LABELS)\\s*(?:[（(][^）)]{0,30}[）)])?" +
+            "[\\s*\"'`」』】\\])）]*(?:[：:｜|→=＝]|[-–—]\\s|$|(?<=[】\\]])|(?<=\\*\\*))",
+    )
+
+    /** 行の途中から次の場面が始まる所 */
+    private val INLINE_LABEL = Regex(
+        "(?<=[。！？!?」』\"',、|\\s])[ \\t]*(?=[\"'【「*]*(?:$LABELS)(?:[（(][^）)]{0,30}[）)])?[\"'】」*]*\\s*[：:])",
+    )
+
+    /** 文の最後に付けられた文字数の注記（「（18文字）」など） */
+    private val LENGTH_NOTE = Regex("[（(][^）)]{0,8}文字[^）)]{0,4}[）)]\\s*$")
+
+    private val SENTENCE = Regex("[^。！？!?]*[。！？!?]+|[^。！？!?]+$")
 
     /** 行頭の記号・番号。Gemini Nano は指定した形式に番号や箇条書きを付けて返すことがある */
     private val LEADING_MARK = Regex("^[\\s\\-・*•#>]*(?:[(（]?[0-9０-９]{1,2}[).）．、]|[①-⑳])?[\\s\\-・*•]*")
 
-    fun clean(s: String): String = s.trim().trim('「', '」', '"', '“', '”', '『', '』', '*', ' ').trim()
+    private val TRIM = charArrayOf('「', '」', '"', '\'', '“', '”', '『', '』', '*', '`', '|', '｜', ',', '{', '}', '[', ']', ' ', '　', '\t')
 
-    fun isAcceptable(text: String): Boolean {
-        if (text.length !in MIN_LENGTH..MAX_LENGTH) return false
-        if (text.any { it == '\n' || it.isDigit() || it in "０１２３４５６７８９" }) return false
-        if (text.codePoints().anyMatch { it >= 0x1F000 || it in 0x2600..0x27BF }) return false // 絵文字
-        if (BANNED.any { text.contains(it, ignoreCase = true) }) return false
+    /** 絵文字と、かこみの記号を取り除く。絵文字は「使わない」と頼んでも付くことが多いので、文ごと捨てずに外す */
+    fun clean(s: String): String = stripEmoji(s).trim(*TRIM).replace(LENGTH_NOTE, "").trim(*TRIM)
+
+    private fun stripEmoji(s: String): String = buildString {
+        s.codePoints().forEach { if (!isEmoji(it)) appendCodePoint(it) }
+    }
+
+    private fun isEmoji(cp: Int): Boolean =
+        cp >= 0x1F000 || cp in 0x2300..0x23FF || cp in 0x2600..0x27BF || cp in 0x2B00..0x2BFF || cp == 0xFE0F || cp == 0x200D || cp == 0x20E3
+
+    /** 長すぎる文は、文の切れ目までで収まる分だけを使う */
+    private fun shorten(text: String): String {
+        if (text.length <= MAX_LENGTH) return text
+        val short = StringBuilder()
+        for (m in SENTENCE.findAll(text)) {
+            if (short.length + m.value.length > MAX_LENGTH) break
+            short.append(m.value)
+        }
+        return short.toString().trim().ifEmpty { text }
+    }
+
+    fun isAcceptable(text: String): Boolean = rejectReason(text) == null && text.codePoints().noneMatch(::isEmoji)
+
+    private fun hasBannedWord(text: String) = BANNED.any { text.contains(it, ignoreCase = true) }
+
+    private fun rejectReason(text: String): Reject? = when {
         // 日本語（ひらがな・カタカナ・漢字）を含むこと
-        return text.any { it in '぀'..'ヿ' || it in '一'..'鿿' }
+        text.none { it in '぀'..'ヿ' || it in '一'..'鿿' } -> Reject.NOT_JAPANESE
+        text.length !in MIN_LENGTH..MAX_LENGTH || '\n' in text -> Reject.LENGTH
+        text.any { it.isDigit() } -> Reject.DIGIT
+        hasBannedWord(text) -> Reject.BANNED
+        else -> null
     }
 
     fun encode(map: Map<CheerSituation, String>): String =

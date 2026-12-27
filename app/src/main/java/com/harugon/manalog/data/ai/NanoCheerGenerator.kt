@@ -6,6 +6,7 @@ import android.os.Build
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
+import com.google.mlkit.genai.prompt.Candidate
 import com.google.mlkit.genai.prompt.GenerateContentRequest
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
@@ -49,7 +50,8 @@ interface CheerGenerator {
     data class DownloadResult(val completed: Boolean, val errorCode: Int? = null)
 
     sealed interface Result {
-        data class Text(val text: String) : Result
+        /** [truncated] は、出力の上限に達して途中で切れた返事 */
+        data class Text(val text: String, val truncated: Boolean = false) : Result
         data class Failed(val errorCode: Int?) : Result
     }
 
@@ -203,8 +205,14 @@ class NanoCheerGenerator(private val context: Context) : CheerGenerator {
         } else {
             generateContentRequest(SystemInstruction(system), TextPart(prompt)) { configure(compact = false) }
         }
-        val text = m.generateContent(request).candidates.firstOrNull()?.text
-        if (text.isNullOrBlank()) CheerGenerator.Result.Failed(ErrorCodes.EMPTY_RESPONSE) else CheerGenerator.Result.Text(text)
+        val candidate = m.generateContent(request).candidates.firstOrNull()
+        val text = candidate?.text
+        if (text.isNullOrBlank()) {
+            lastFailure = IllegalStateException("返事が空（候補${if (candidate == null) "なし" else "あり"}、終わり方 ${candidate?.finishReason}）")
+            CheerGenerator.Result.Failed(ErrorCodes.EMPTY_RESPONSE)
+        } else {
+            CheerGenerator.Result.Text(text, truncated = candidate.finishReason == Candidate.FinishReason.MAX_TOKENS)
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: GenAiException) {
@@ -219,7 +227,7 @@ class NanoCheerGenerator(private val context: Context) : CheerGenerator {
         temperature = 0.9f
         topK = 40
         candidateCount = 1
-        // 15場面ぶんの日本語を1回で作るため多めに取る。
+        // 5場面ぶんの日本語に、前置きなどの余分が付いても切れないように多めに取る。
         // 再試行では、出力の上限が小さい古いモデル（256）でも断られない値にする
         maxOutputTokens = if (compact) 256 else 1024
     }
@@ -372,7 +380,8 @@ object ErrorCodes {
         CLIENT_UNAVAILABLE -> "まなログの中のAIの部品を起動できませんでした。端末ではなく、アプリの不具合かもしれません"
         UNKNOWN -> "予想していないエラーが起きました"
         DOWNLOAD_FAILED -> "AIモデルの取得に失敗しました。ネットワークにつないで、しばらくしてから開き直してください"
-        EMPTY_RESPONSE, UNUSABLE_RESPONSE -> "AIの返事をうまく読み取れませんでした"
+        EMPTY_RESPONSE -> "AIの返事が空でした"
+        UNUSABLE_RESPONSE -> "AIの返事を、ひとこととして使えませんでした"
         TIMEOUT -> "AIから返事がありませんでした。開き直すともう一度試します"
         else -> null
     }
