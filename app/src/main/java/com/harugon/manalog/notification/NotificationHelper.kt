@@ -12,8 +12,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.harugon.manalog.MainActivity
 import com.harugon.manalog.R
+import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.NotificationType
 import com.harugon.manalog.domain.logic.PlannedNotification
+import com.harugon.manalog.haptics.HapticPlayer
 
 class NotificationHelper(private val context: Context) {
 
@@ -24,10 +26,15 @@ class NotificationHelper(private val context: Context) {
                 description = "学習状況に合わせた応援通知"
             }
         )
-        nm.createNotificationChannel(
+        nm.replaceChannel(
+            OLD_CHANNEL_ACHIEVEMENT,
             NotificationChannel(CHANNEL_ACHIEVEMENT, "達成のお知らせ", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "目標達成・連続達成の通知"
-            }
+                setVibrationEffect(HapticPlayer.notice())
+                enableVibration(true)
+            },
+            // 以前のチャンネルは、はじめから振動なしだった（ユーザーがオフにしたとは限らない）
+            keepVibrationOff = false,
         )
     }
 
@@ -38,8 +45,9 @@ class NotificationHelper(private val context: Context) {
 
     /**
      * @param launchIntent 未達通知のタップ先（登録済み対象アプリ）。null の場合はアプリ選択画面へ。
+     * @param level ともしびのレベル（通知に添える姿）
      */
-    fun show(planned: PlannedNotification, launchIntent: Intent?) {
+    fun show(planned: PlannedNotification, launchIntent: Intent?, level: Int) {
         if (!hasPermission()) return
         val isAchievement = planned.type == NotificationType.ACHIEVEMENT
         val contentIntent = if (isAchievement) {
@@ -49,6 +57,7 @@ class NotificationHelper(private val context: Context) {
         }
         val builder = NotificationCompat.Builder(context, if (isAchievement) CHANNEL_ACHIEVEMENT else CHANNEL_REMINDER)
             .setSmallIcon(R.drawable.ic_stat_manalog)
+            .setLargeIcon(MascotIcon.bitmap(level, if (isAchievement) MascotMood.CELEBRATE else MascotMood.CHEER))
             .setColor(ContextCompat.getColor(context, R.color.brand_green))
             .setContentTitle(planned.title)
             .setContentText(planned.text)
@@ -93,7 +102,8 @@ class NotificationHelper(private val context: Context) {
 
     companion object {
         const val CHANNEL_REMINDER = "reminder"
-        const val CHANNEL_ACHIEVEMENT = "achievement"
+        const val CHANNEL_ACHIEVEMENT = "achievement_v2"
+        private const val OLD_CHANNEL_ACHIEVEMENT = "achievement"
         const val ID_REMINDER = 1001
         const val ID_ACHIEVEMENT = 1002
     }

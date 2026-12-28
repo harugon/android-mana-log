@@ -64,11 +64,13 @@ import com.harugon.manalog.domain.logic.PatternAnalyzer
 import com.harugon.manalog.domain.logic.StudyHeatmap
 import com.harugon.manalog.domain.logic.StudyWeek
 import com.harugon.manalog.domain.logic.WeeklyReview
+import com.harugon.manalog.domain.logic.ScreenTalk
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.StatTile
+import com.harugon.manalog.ui.mascot.ScreenMascot
 import com.harugon.manalog.ui.groups.GroupColors
 import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.theme.LocalStatusColors
@@ -89,6 +91,7 @@ fun AnalyticsScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit = {}) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ScreenMascot(ScreenTalk.Place.ANALYTICS, s)
             WeeklyReviewCard(s.weeklyReview)
             SevenDaysCard(s)
             HeatmapCard(s, onOpenDay)

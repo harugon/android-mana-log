@@ -2,6 +2,7 @@ package com.harugon.manalog.domain.usecase
 
 import com.harugon.manalog.data.prefs.SettingsRepository
 import com.harugon.manalog.data.repository.ManaLogRepository
+import com.harugon.manalog.domain.logic.GrowthCalculator
 import com.harugon.manalog.domain.logic.StudyTimer
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerEvent
@@ -101,6 +102,10 @@ class StudyTimerManager(
     suspend fun subjectName(groupId: Long?): String? =
         groupId?.let { id -> repository.loadGroups().firstOrNull { it.id == id }?.name }
 
+    /** 通知に添えるともしびのレベル。集計に失敗しても、タイマーは止めない */
+    suspend fun mascotLevel(now: Long = System.currentTimeMillis()): Int =
+        runCatching { GrowthCalculator.compute(repository.loadSnapshot().toStatsInput(now)).level.level }.getOrDefault(1)
+
     private suspend fun update(now: Long, transform: (StudyTimerState) -> StudyTimerState): StudyTimerState? = mutex.withLock {
         val current = settingsRepository.currentTimer() ?: return@withLock null
         val (normalized, events) = StudyTimer.normalize(current, now)
@@ -113,15 +118,16 @@ class StudyTimerManager(
     /** 通知とアラームを状態に合わせる */
     private suspend fun publish(state: StudyTimerState, events: List<TimerEvent>, now: Long) {
         val subject = subjectName(state.groupId)
+        val level = mascotLevel(now)
         if (state.completed) {
             notifier.cancelRunning()
             notifier.cancelAlarm()
         } else {
-            notifier.showRunning(state, subject, now)
+            notifier.showRunning(state, subject, level, now)
             val deadline = StudyTimer.nextDeadline(state)
             if (deadline != null) notifier.scheduleAlarm(deadline) else notifier.cancelAlarm()
         }
         // まとめて反映した場合も、知らせるのは最後の切り替わりだけ
-        events.lastOrNull()?.let { notifier.alert(it, state, subject) }
+        events.lastOrNull()?.let { notifier.alert(it, state, subject, level) }
     }
 }

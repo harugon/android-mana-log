@@ -55,6 +55,7 @@ import com.harugon.manalog.domain.model.GrowthCelebration
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.mascot.Tomoshibi
 import com.harugon.manalog.ui.mascot.drawSparkle
+import com.harugon.manalog.ui.common.rememberHaptics
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -83,7 +84,9 @@ fun GrowthCelebrationDialog(
     val still = rememberReducedMotion() || !animate
     val progress = remember(celebration.rewardIds) { Animatable(if (still) 1f else 0f) }
     val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
     LaunchedEffect(celebration.rewardIds) {
+        haptics.celebrate(still)
         if (!still) progress.animateTo(1f, tween(DURATION_MS, easing = LinearEasing))
     }
     fun skip() { scope.launch { progress.snapTo(1f) } }

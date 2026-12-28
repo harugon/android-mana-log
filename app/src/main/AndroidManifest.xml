@@ -13,6 +13,8 @@
     <!-- 勉強タイマーの「集中・休憩の終わり」を時間ぴったりに知らせる（ユーザーが許可した場合のみ。
          許可がなくても動作し、お知らせが少し遅れることがある） -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- お祝いの触覚（ともしびの動きに合わせた振動）。インストール時に付与される通常権限 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- INTERNET権限は updater モジュールが追加する。
          通信先は network_security_config で自動アップデートの配信コントローラーと、
          任意の Sentry クラッシュレポートホスト（SENTRY_DSN で指定、release ビルドのみ）に絞り、

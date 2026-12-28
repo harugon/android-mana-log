@@ -358,17 +358,19 @@ class GrowthScreenshotTest {
         val d = app.resources.displayMetrics.density
         val parent = android.widget.FrameLayout(app)
         val views = com.harugon.manalog.widget.TomoshibiWidgetUpdater
-        val mascot = ForestRenderer.renderMascot(data.growth.level.level, data.look.mood, 144, data.pose)
-        val forest = ForestRenderer.render(data.scene, data.growth.level.level, data.look.mood, 480, 270, mascotX = 0.42f, pose = data.pose)
-        val medium = views.medium(app, data, forest).apply(app, parent)
+        val mascot = com.harugon.manalog.widget.WidgetMascot.render(data.growth.level.level, data.look)
+        val tall = views.tall(app, data, mascot).apply(app, parent)
+        val medium = views.medium(app, data, views.forest(data), mascot).apply(app, parent)
         val small = views.small(app, data, mascot).apply(app, parent)
         val m = drawView(medium, (300 * d).toInt(), (160 * d).toInt())
         val sm = drawView(small, (180 * d).toInt(), (64 * d).toInt())
-        val out = Bitmap.createBitmap(m.width + sm.width + (24 * d).toInt(), m.height, Bitmap.Config.ARGB_8888)
+        val tl = drawView(tall, (160 * d).toInt(), (160 * d).toInt())
+        val out = Bitmap.createBitmap(m.width + sm.width + tl.width + (48 * d).toInt(), m.height, Bitmap.Config.ARGB_8888)
         Canvas(out).apply {
             drawColor(android.graphics.Color.rgb(205, 222, 214))
             drawBitmap(m, 0f, 0f, null)
             drawBitmap(sm, m.width + 24 * d, 0f, null)
+            drawBitmap(tl, m.width + sm.width + 48 * d, 0f, null)
         }
         save(out, "37_widget_tomoshibi")
 
@@ -379,8 +381,7 @@ class GrowthScreenshotTest {
         val day = Bitmap.createBitmap(m.width * 2, m.height * 2, Bitmap.Config.ARGB_8888)
         looks.forEachIndexed { i, (hour, look) ->
             val at = data.copy(look = look, scene = data.scene.copy(timeOfDay = com.harugon.manalog.ui.forest.TimeOfDay.of(hour)))
-            val land = ForestRenderer.render(at.scene, at.growth.level.level, look.mood, 480, 270, mascotX = 0.42f, pose = at.pose)
-            Canvas(day).drawBitmap(drawView(views.medium(app, at, land).apply(app, parent), m.width, m.height), (i % 2) * m.width.toFloat(), (i / 2) * m.height.toFloat(), null)
+            Canvas(day).drawBitmap(drawView(views.medium(app, at, views.forest(at), com.harugon.manalog.widget.WidgetMascot.render(at.growth.level.level, look)).apply(app, parent), m.width, m.height), (i % 2) * m.width.toFloat(), (i / 2) * m.height.toFloat(), null)
         }
         save(day, "56_widget_day")
     }

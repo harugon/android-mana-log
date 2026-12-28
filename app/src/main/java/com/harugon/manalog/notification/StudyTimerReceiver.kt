@@ -22,7 +22,7 @@ class StudyTimerReceiver : BroadcastReceiver() {
                     ACTION_FINISH -> {
                         val result = timer.finish(memo = null, record = true)
                         if (result != null && result.recordedSeconds > 0) {
-                            app.container.studyTimerNotifier.showRecorded(timer.subjectName(result.groupId), result.recordedSeconds)
+                            app.container.studyTimerNotifier.showRecorded(timer.subjectName(result.groupId), result.recordedSeconds, timer.mascotLevel())
                             // 記録で目標を達成した場合の達成通知など
                             runCatching { app.container.syncUseCase.sync() }
                         }

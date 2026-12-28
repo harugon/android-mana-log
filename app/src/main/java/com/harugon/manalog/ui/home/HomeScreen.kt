@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.logic.Greeting
+import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.TodayStart
 import com.harugon.manalog.domain.model.CoverageStatus
 import com.harugon.manalog.ui.CheerUi
@@ -46,6 +47,7 @@ import com.harugon.manalog.ui.common.ManualEntryDialog
 import com.harugon.manalog.ui.common.NoticeCard
 import com.harugon.manalog.ui.common.ScreenLoading
 import com.harugon.manalog.ui.common.rememberHaptics
+import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.forest.GrowthCard
 import com.harugon.manalog.ui.forest.GrowthCelebrationDialog
@@ -78,6 +80,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val reduced = rememberReducedMotion()
     var showManual by remember { mutableStateOf(false) }
     var celebrateKey by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
@@ -87,7 +90,7 @@ fun HomeScreen(
         val c = cheer ?: return@LaunchedEffect
         if (c.shouldCelebrate) {
             celebrateKey++
-            haptics.celebrate()
+            haptics.celebrate(still = reduced || stats?.snapshot?.settings?.growth?.animation == false)
             vm.markCelebrated(c.date)
         }
     }
@@ -175,7 +178,7 @@ fun HomeScreen(
                     )
                 }
                 // 今日の状況（進み具合・連続達成）をいちばん目立つ位置に
-                TodayHeroCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
+                TodayHeroCard(s, mood = cheer?.mood ?: MascotMood.IDLE, celebrateKey = celebrateKey, onOpenDetail = { onOpenDay(s.calc.today) })
                 // 次にやることを1つだけ、すぐ下に
                 val measuring = system.usageGranted
                 val start = remember(s, measuring) {
@@ -286,6 +289,7 @@ private fun MascotSection(
             aiGenerated = c.aiGenerated,
             celebrateKey = celebrateKey,
             onTap = onTap,
+            size = 112.dp,
             level = s.growth.level.level,
         )
     }

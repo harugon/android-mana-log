@@ -47,6 +47,7 @@ import com.harugon.manalog.ui.common.AppIcon
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.ManualEntryDialog
 import com.harugon.manalog.ui.common.SectionCard
+import com.harugon.manalog.ui.mascot.DayMascot
 import java.time.LocalDate
 
 private sealed interface TimelineItem {
@@ -95,6 +96,7 @@ fun DayDetailScreen(vm: MainViewModel, date: LocalDate, onBack: () -> Unit) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            DayMascot(day.status, learned = day.totalSeconds > 0, s)
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AssistChip(onClick = {}, label = { Text(Format.statusLabel(day.status)) })

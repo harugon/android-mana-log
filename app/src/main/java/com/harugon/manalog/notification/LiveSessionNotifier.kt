@@ -12,6 +12,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import com.harugon.manalog.MainActivity
 import com.harugon.manalog.R
+import com.harugon.manalog.domain.logic.MascotMood
 import java.time.Duration
 import java.time.Instant
 
@@ -48,6 +49,7 @@ class LiveSessionNotifier(private val context: Context) {
         streakDays: Int,
         now: Long,
         launchIntent: Intent?,
+        level: Int,
     ) {
         val countdown = if (running) {
             Notification.Metric.TimeDifference.forTimer(
@@ -79,6 +81,7 @@ class LiveSessionNotifier(private val context: Context) {
         }
         val builder = Notification.Builder(context, CHANNEL_LIVE)
             .setSmallIcon(R.drawable.ic_stat_manalog)
+            .setLargeIcon(MascotIcon.bitmap(level, if (running) MascotMood.CHEER else MascotMood.IDLE))
             .setColor(context.getColor(R.color.brand_green))
             .setContentTitle(title)
             .setContentText(text)
@@ -99,13 +102,15 @@ class LiveSessionNotifier(private val context: Context) {
         notifySafely(builder.build())
     }
 
-    fun showAchieved(todaySeconds: Long, streakDays: Int, milestone: Int?) {
+    fun showAchieved(todaySeconds: Long, streakDays: Int, milestone: Int?, level: Int) {
         val style = Notification.MetricStyle()
             .addMetric(Notification.Metric(Notification.Metric.FixedInt((todaySeconds / 60).toInt(), "分"), "今日", Notification.SEMANTIC_STYLE_SAFE))
             .addMetric(Notification.Metric(Notification.Metric.FixedInt(streakDays, "日"), "連続", Notification.SEMANTIC_STYLE_SAFE))
         val title = if (milestone != null) "${milestone}日間の学習達成！" else "今日の目標達成！"
-        val builder = Notification.Builder(context, CHANNEL_LIVE)
+        // ライブ表示のチャンネルは音も振動もないので、達成のお知らせとして届ける
+        val builder = Notification.Builder(context, NotificationHelper.CHANNEL_ACHIEVEMENT)
             .setSmallIcon(R.drawable.ic_stat_manalog)
+            .setLargeIcon(MascotIcon.bitmap(level, MascotMood.CELEBRATE))
             .setColor(context.getColor(R.color.brand_green))
             .setContentTitle(title)
             .setContentText(semantic("おめでとう！今日も少しだけ前へ進めました。", Notification.SEMANTIC_STYLE_SAFE))

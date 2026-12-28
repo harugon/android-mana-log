@@ -14,10 +14,12 @@ import android.net.Uri
 import android.provider.Settings
 import com.harugon.manalog.MainActivity
 import com.harugon.manalog.R
+import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerEvent
 import com.harugon.manalog.domain.logic.TimerMode
 import com.harugon.manalog.domain.logic.TimerPhase
+import com.harugon.manalog.haptics.HapticPlayer
 import java.time.Duration
 import java.time.Instant
 
@@ -40,16 +42,18 @@ class StudyTimerNotifier(private val context: Context) {
                 enableVibration(false)
             }
         )
-        nm.createNotificationChannel(
+        nm.replaceChannel(
+            OLD_CHANNEL_ALERT,
             NotificationChannel(CHANNEL_ALERT, "タイマーのお知らせ", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "集中・休憩・タイマーの終わりを音とバイブで知らせます"
                 setSound(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                     AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build(),
                 )
+                setVibrationEffect(HapticPlayer.notice())
                 enableVibration(true)
-                vibrationPattern = longArrayOf(0, 400, 200, 400)
-            }
+            },
+            keepVibrationOff = true,
         )
     }
 
@@ -63,8 +67,9 @@ class StudyTimerNotifier(private val context: Context) {
     /**
      * 動いている（一時停止中を含む）タイマーの通知。
      * @param subject 教科名（なしは null）
+     * @param level ともしびのレベル（通知に添える姿）
      */
-    fun showRunning(state: StudyTimerState, subject: String?, now: Long) {
+    fun showRunning(state: StudyTimerState, subject: String?, level: Int, now: Long) {
         val running = state.isRunning
         val remaining = state.remaining(now)
         val inBreak = state.phase == TimerPhase.BREAK
@@ -115,6 +120,7 @@ class StudyTimerNotifier(private val context: Context) {
         }
         val builder = Notification.Builder(context, CHANNEL_RUNNING)
             .setSmallIcon(R.drawable.ic_stat_manalog)
+            .setLargeIcon(MascotIcon.bitmap(level, if (running && !inBreak) MascotMood.CHEER else MascotMood.IDLE))
             .setColor(context.getColor(R.color.brand_green))
             .setContentTitle(title)
             .setContentText(text)
@@ -134,7 +140,7 @@ class StudyTimerNotifier(private val context: Context) {
     }
 
     /** フェーズの切り替わりを音とバイブで知らせる */
-    fun alert(event: TimerEvent, state: StudyTimerState, subject: String?) {
+    fun alert(event: TimerEvent, state: StudyTimerState, subject: String?, level: Int) {
         val (title, text) = when (event) {
             is TimerEvent.FocusDone -> "集中おつかれさま！" to "${state.config.focusMinutes}分の集中が終わりました。${event.breakMillis / 60_000}分休憩しましょう。"
             TimerEvent.BreakDone -> "休憩おわり" to "次の集中をはじめましょう。"
@@ -144,6 +150,7 @@ class StudyTimerNotifier(private val context: Context) {
         val needsRecord = event == TimerEvent.CountdownDone || event == TimerEvent.LimitReached
         val builder = Notification.Builder(context, CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_stat_manalog)
+            .setLargeIcon(MascotIcon.bitmap(level, if (event == TimerEvent.BreakDone) MascotMood.CHEER else MascotMood.CELEBRATE))
             .setColor(context.getColor(R.color.brand_green))
             .setContentTitle(title)
             .setContentText(text)
@@ -160,10 +167,11 @@ class StudyTimerNotifier(private val context: Context) {
     }
 
     /** 通知から記録したときの確認 */
-    fun showRecorded(subject: String?, seconds: Long) {
+    fun showRecorded(subject: String?, seconds: Long, level: Int) {
         val minutes = (seconds / 60).coerceAtLeast(1)
         val builder = Notification.Builder(context, CHANNEL_RUNNING)
             .setSmallIcon(R.drawable.ic_stat_manalog)
+            .setLargeIcon(MascotIcon.bitmap(level, MascotMood.CELEBRATE))
             .setColor(context.getColor(R.color.brand_green))
             .setContentTitle("${minutes}分を記録しました")
             .setContentText(subject?.let { "教科：$it" } ?: "勉強タイマー")
@@ -231,7 +239,8 @@ class StudyTimerNotifier(private val context: Context) {
 
     companion object {
         const val CHANNEL_RUNNING = "study_timer"
-        const val CHANNEL_ALERT = "study_timer_alert"
+        const val CHANNEL_ALERT = "study_timer_alert_v2"
+        private const val OLD_CHANNEL_ALERT = "study_timer_alert"
         const val ID_RUNNING = 1004
         const val ID_ALERT = 1005
     }

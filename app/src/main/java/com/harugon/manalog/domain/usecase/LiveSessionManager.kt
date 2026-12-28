@@ -5,6 +5,7 @@ import com.harugon.manalog.data.prefs.SettingsRepository
 import com.harugon.manalog.data.repository.DataSnapshot
 import com.harugon.manalog.data.repository.ManaLogRepository
 import com.harugon.manalog.data.usage.InstalledApps
+import com.harugon.manalog.domain.logic.GrowthCalculator
 import com.harugon.manalog.domain.logic.LiveSessionPlanner
 import com.harugon.manalog.domain.logic.NotificationPlanner
 import com.harugon.manalog.domain.logic.StatsCalculator
@@ -50,11 +51,12 @@ class LiveSessionManager(
         }
         val today = calc.day(calc.today)
         val streak = calc.streak()
+        val level = GrowthCalculator.compute(snapshot.toStatsInput(now)).level.level
         val plan = LiveSessionPlanner.plan(state, now, today.totalSeconds, today.progressGoalSeconds, hasOpenSession = today.hasProvisional)
         when (plan.end) {
             LiveSessionPlanner.End.ACHIEVED -> {
                 val milestone = NotificationPlanner.MILESTONES.lastOrNull { streak.current >= it && streak.longestBeforeToday < it }
-                notifier.showAchieved(today.totalSeconds, streak.current, milestone)
+                notifier.showAchieved(today.totalSeconds, streak.current, milestone, level)
                 clearState()
                 return Result(achievedShown = true)
             }
@@ -73,6 +75,7 @@ class LiveSessionManager(
             streakDays = streak.currentBeforeToday,
             now = now,
             launchIntent = pkg?.let { installedApps.launchIntent(it) },
+            level = level,
         )
         plan.nextState?.let { settingsRepository.saveLiveSession(it) }
         plan.nextCheckDelayMillis?.let { workScheduler.scheduleLiveCheck(it) }

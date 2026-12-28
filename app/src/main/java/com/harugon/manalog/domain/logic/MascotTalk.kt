@@ -1,7 +1,9 @@
 package com.harugon.manalog.domain.logic
 
+import com.harugon.manalog.domain.model.DayStatus
+
 /*
- * ともしびとのふれあい（タップの反応・勉強タイマーでの声かけ・目標のアドバイス）。
+ * ともしびとのふれあい（タップの反応・勉強タイマーや各画面での声かけ・目標のアドバイス）。
  * すべてテンプレートの文で、AI（Gemini Nano）は使わない。応援のひとことと同じく数字は入れない。
  */
 
@@ -87,6 +89,51 @@ object TimerCheer {
         Scene.WAITING -> WAITING
         Scene.DONE -> DONE
     }.cycle(seed)
+}
+
+/** カレンダー・分析・設定などの各画面での、ともしびのひとこと */
+object ScreenTalk {
+    enum class Place { CALENDAR, ANALYTICS, SETTINGS, NOTIFICATIONS, GROUPS, APPS }
+
+    private val CALENDAR = listOf("きみの足あと、ぼくがぜんぶ覚えてるよ！", "日付をタップすると、その日のことを教えるね。", "カレンダーが色づくと、わくわくするね！")
+    private val ANALYTICS = listOf("じゃーん！がんばりを見える形にしてみたよ。", "数字は気にしすぎなくて大丈夫。続けてるのがすごい！", "どの時間が得意か、一緒に見つけよう。")
+    private val SETTINGS = listOf("ここで、きみに合わせて調整できるよ。", "ぼくのアイコンも着せ替えできるんだ！", "迷ったら、そのままでも大丈夫だよ。")
+    private val NOTIFICATIONS = listOf("いいタイミングで声をかけにいくね！", "うるさかったら、遠慮なく減らしてね。")
+    private val GROUPS = listOf("教科ごとに分けると、目標が見えやすいよ。", "好きな教科から作ってみよう！")
+    private val APPS = listOf("どのアプリで勉強してる？ぼくに教えて！", "選んだアプリの時間は、ぼくが計っておくね。")
+
+    private val DAY_ACHIEVED = listOf("この日は目標達成！かっこよかったなあ。", "やったね！ぼくも思わず跳ねちゃった日だよ。")
+    private val DAY_LEARNED = listOf("この日もちゃんと前に進んだね！", "少しでも学んだ日は、ちゃんと力になってるよ。")
+    private val DAY_QUIET = listOf("ゆっくりした日だったね。そんな日も大事だよ。", "ひと休みの日。ぼくも丸くなってたよ。")
+    private val DAY_TODAY = listOf("今日はこれから！一緒にいこう。", "まずは少しだけ、やってみない？")
+    private val DAY_FUTURE = listOf("まだ来ていない日だね。楽しみ！", "この日のきみに、会えるのが楽しみだな。")
+    private val DAY_BEFORE = listOf("ぼくたちが出会う前の日だね。", "このころのきみの話も、聞いてみたいな。")
+
+    fun line(place: Place, seed: Int = 0): String = when (place) {
+        Place.CALENDAR -> CALENDAR
+        Place.ANALYTICS -> ANALYTICS
+        Place.SETTINGS -> SETTINGS
+        Place.NOTIFICATIONS -> NOTIFICATIONS
+        Place.GROUPS -> GROUPS
+        Place.APPS -> APPS
+    }.cycle(seed)
+
+    /** その日の記録に合わせたひとこと。学習しなかった日も責めない */
+    fun day(status: DayStatus, learned: Boolean, seed: Int = 0): String = when {
+        status == DayStatus.ACHIEVED -> DAY_ACHIEVED
+        status == DayStatus.FUTURE -> DAY_FUTURE
+        status == DayStatus.BEFORE_START -> DAY_BEFORE
+        learned -> DAY_LEARNED
+        status == DayStatus.TODAY -> DAY_TODAY
+        else -> DAY_QUIET
+    }.cycle(seed)
+
+    fun dayMood(status: DayStatus, learned: Boolean): MascotMood = when {
+        status == DayStatus.ACHIEVED -> MascotMood.CELEBRATE
+        learned || status == DayStatus.TODAY -> MascotMood.CHEER
+        status == DayStatus.FUTURE || status == DayStatus.BEFORE_START -> MascotMood.IDLE
+        else -> MascotMood.SLEEPY
+    }
 }
 
 /** 1日の目標を決めるときの、ともしびのアドバイス（初期設定・設定） */

@@ -21,12 +21,7 @@ import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.forest.ForestRenderer
 import com.harugon.manalog.ui.forest.ForestScene
 import com.harugon.manalog.ui.forest.ForestScenes
-import com.harugon.manalog.ui.mascot.TomoshibiPose
-import com.harugon.manalog.ui.mascot.still
-import com.harugon.manalog.ui.mascot.waving
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
 
 /** ともしび育成ウィジェットに表示する値 */
 data class TomoshibiWidgetData(
@@ -37,7 +32,6 @@ data class TomoshibiWidgetData(
 ) {
     val levelText get() = "Lv.${growth.level.level} ${growth.level.title}"
     val progressPercent get() = (growth.progress * 100).toInt().coerceIn(0, 100)
-    val pose get() = growth.level.level.let { if (look.waving) TomoshibiPose.waving(it) else TomoshibiPose.still(look.mood, it) }
 
     companion object {
         fun from(snapshot: DataSnapshot, now: Long): TomoshibiWidgetData {
@@ -45,13 +39,13 @@ data class TomoshibiWidgetData(
             val calc = StatsCalculator(input)
             val today = calc.day(calc.today)
             val growth = GrowthCalculator.compute(input)
-            val look = WidgetLook.of(hourOf(now), today.achieved, today.isRestDay, today.totalSeconds, today.remainingSeconds)
+            val look = WidgetLook.of(WidgetLook.hourOf(now), today.achieved, today.isRestDay, today.totalSeconds, today.remainingSeconds)
             return TomoshibiWidgetData(growth, ForestScenes.of(growth, snapshot.settings.growth, now), look)
         }
 
         /** 初期設定がまだのとき */
         fun empty(now: Long): TomoshibiWidgetData {
-            val look = WidgetLook.of(hourOf(now), achieved = false, isRestDay = false, todaySeconds = 0, remainingSeconds = 0)
+            val look = WidgetLook.of(WidgetLook.hourOf(now), achieved = false, isRestDay = false, todaySeconds = 0, remainingSeconds = 0)
             return TomoshibiWidgetData(GrowthCalculator.stateOf(0, 0), ForestScene(stage = 1), look)
         }
 
@@ -60,9 +54,6 @@ data class TomoshibiWidgetData(
             val growth = GrowthCalculator.stateOf(confirmedMillis = 780 * 60_000L, longestStreak = 8)
             return TomoshibiWidgetData(growth, ForestScene(stage = growth.stage.level, items = growth.unlockedIds), WidgetLook.of(12, achieved = false, isRestDay = false, todaySeconds = 360, remainingSeconds = 240))
         }
-
-        /** 森の時間帯と同じく、端末の現地時刻で決める */
-        private fun hourOf(now: Long): Int = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
     }
 }
 
@@ -88,7 +79,6 @@ class TomoshibiWidgetProvider : AppWidgetProvider() {
 
 object TomoshibiWidgetUpdater {
 
-    private const val MASCOT_PX = 144
     private const val FOREST_W = 480
     private const val FOREST_H = 270
 
@@ -116,15 +106,22 @@ object TomoshibiWidgetUpdater {
     }
 
     fun build(context: Context, data: TomoshibiWidgetData): RemoteViews {
-        val mascot = ForestRenderer.renderMascot(data.growth.level.level, data.look.mood, MASCOT_PX, data.pose)
-        val forest = ForestRenderer.render(data.scene, data.growth.level.level, data.look.mood, FOREST_W, FOREST_H, mascotX = 0.42f, pose = data.pose)
+        val mascot = WidgetMascot.render(data.growth.level.level, data.look)
         return RemoteViews(
             mapOf(
                 SizeF(110f, 40f) to small(context, data, mascot),
-                SizeF(220f, 100f) to medium(context, data, forest),
+                SizeF(110f, 110f) to tall(context, data, mascot),
+                SizeF(220f, 110f) to medium(context, data, forest(data), mascot),
             )
         )
     }
+
+    /** 背景の森。ともしびは手前に大きく重ねるので、ここには描かない */
+    internal fun forest(d: TomoshibiWidgetData): Bitmap =
+        ForestRenderer.render(d.scene, d.growth.level.level, d.look.mood, FOREST_W, FOREST_H, withMascot = false)
+
+    internal fun tall(context: Context, d: TomoshibiWidgetData, mascot: Bitmap) =
+        WidgetMascot.tall(context, mascot, d.levelText, d.look.line, description(d), openForest(context))
 
     internal fun small(context: Context, d: TomoshibiWidgetData, mascot: Bitmap) = RemoteViews(context.packageName, R.layout.widget_tomoshibi_small).apply {
         setImageViewBitmap(R.id.widget_mascot, mascot)
@@ -134,8 +131,9 @@ object TomoshibiWidgetUpdater {
         setContentDescription(android.R.id.background, description(d))
     }
 
-    internal fun medium(context: Context, d: TomoshibiWidgetData, forest: Bitmap) = RemoteViews(context.packageName, R.layout.widget_tomoshibi_medium).apply {
+    internal fun medium(context: Context, d: TomoshibiWidgetData, forest: Bitmap, mascot: Bitmap) = RemoteViews(context.packageName, R.layout.widget_tomoshibi_medium).apply {
         setImageViewBitmap(R.id.widget_forest, forest)
+        setImageViewBitmap(R.id.widget_mascot, mascot)
         setTextViewText(R.id.widget_level, d.levelText)
         setTextViewText(R.id.widget_today, d.look.line)
         setOnClickPendingIntent(android.R.id.background, openForest(context))

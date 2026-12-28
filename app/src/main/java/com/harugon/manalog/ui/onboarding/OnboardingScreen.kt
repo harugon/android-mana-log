@@ -186,7 +186,7 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit) {
 
 /** ともしびの案内（タップすると跳ねる。続けてタップするとくすぐったがる） */
 @Composable
-private fun GuideBubble(text: String, mood: MascotMood, size: Dp = 72.dp, onTap: () -> Unit = {}) {
+private fun GuideBubble(text: String, mood: MascotMood, size: Dp = 104.dp, onTap: () -> Unit = {}) {
     MascotCard(
         message = text,
         mood = mood,
@@ -226,7 +226,7 @@ private fun StepTitle(title: String, body: String) {
 private fun WelcomeStep(consent: Boolean, onConsent: (Boolean) -> Unit) {
     ScrollStep {
         Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            // アプリアイコンと同じデザイン（緑の角丸＋カレンダーと炎）
+            // アプリアイコンと同じデザイン（緑の角丸＋大きなともしび）
             Box(
                 Modifier.size(112.dp).clip(RoundedCornerShape(26.dp)).background(colorResource(R.color.ic_launcher_background)),
                 contentAlignment = Alignment.Center,

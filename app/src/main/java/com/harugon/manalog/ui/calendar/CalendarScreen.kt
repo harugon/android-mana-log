@@ -57,11 +57,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.logic.StudyWeek
 import com.harugon.manalog.domain.model.DayStats
 import com.harugon.manalog.domain.model.DayStatus
+import com.harugon.manalog.domain.logic.ScreenTalk
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.StatTile
 import com.harugon.manalog.ui.common.dayCellColors
+import com.harugon.manalog.ui.mascot.ScreenMascot
 import com.harugon.manalog.ui.theme.LocalStatusColors
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -85,6 +87,7 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ScreenMascot(ScreenTalk.Place.CALENDAR, s)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 IconButton(onClick = { monthText = month.minusMonths(1).toString() }) {
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "前月")
