@@ -306,6 +306,27 @@ class TomoshibiMotionTest {
     }
 
     @Test
+    fun leapLeavesTheGroundWhileMoving() {
+        for (side in listOf(-1f, 1f)) {
+            val motion = TomoshibiMotion(MascotMood.IDLE, seed = 3).apply { calm = true }
+            motion.advance(frame)
+            motion.leap(side)
+            var t = 0f
+            var top = 0f
+            while (t < 2f) {
+                motion.advance(frame)
+                t += frame
+                top = max(top, motion.pose.lift)
+                if (t > TouchActs.LEAP_AT + 0.05f && t < TouchActs.LEAP_AT + TouchActs.LEAP_FLIGHT - 0.05f) {
+                    assertTrue("移動しているあいだは浮いていること（t=$t）", motion.pose.lift > 2f)
+                }
+            }
+            assertTrue("高く跳ぶこと", top > 50f)
+            assertEquals("着地していること", 0f, motion.pose.lift, 0.5f)
+        }
+    }
+
+    @Test
     fun rollingTurnsOnceAndWalksBack() {
         for (side in listOf(-1f, 1f)) {
             val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true; roomLeft = 200f; roomRight = 200f }

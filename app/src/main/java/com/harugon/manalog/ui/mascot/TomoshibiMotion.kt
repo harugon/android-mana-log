@@ -578,6 +578,39 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         lastIdle = null
     }
 
+    /** [toward]（負=左、正=右）のほうへ跳び移る。横への移動そのものは、呼び出し側が描く位置で表す */
+    fun leap(toward: Float) = play(TouchActs.LEAP, if (toward < 0) -1f else 1f)
+
+    /** [other] のいまの姿勢を引き継ぐ。別の画面のともしびが、同じ一匹に見えるようにする */
+    internal fun adopt(other: TomoshibiMotion) {
+        if (!other.started) return
+        val to = target(0f)
+        for (i in 0 until Ch.COUNT) {
+            var d = other.now[i] - to[i]
+            if (i == Ch.BURST) continue
+            if (i == Ch.TURN) d -= TWO_PI * round(d / TWO_PI)
+            if (i == Ch.ROLL) d -= 360f * round(d / 360f)
+            carry[i].value = d
+            carry[i].velocity = 0f
+        }
+        liftCarry.value = other.lift
+        lastLift = other.lift
+        for ((mine, theirs) in listOf(
+            tip to other.tip, reach to other.reach, lobe to other.lobe, armLeft to other.armLeft, armRight to other.armRight, bright to other.bright, propSize to other.propSize,
+        )) {
+            mine.value = theirs.value
+            mine.velocity = theirs.velocity
+        }
+        prop = other.prop
+        propPhase = other.propPhase
+        lastTurn = other.lastTurn
+        lastX = other.lastX
+        breathPhase = other.breathPhase
+        flicker = other.flicker
+        started = true
+        advance(0.001f)
+    }
+
     /** 押さえられて、ぷにっとつぶれる */
     fun press() {
         pressed = true

@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.MascotReactions
@@ -92,6 +95,7 @@ private const val REST_FRAME_NANOS = 30_000_000L
  * @param radiance 今日のがんばりで増える炎の輝き（0..1）
  * @param roam 自分で歩き回る範囲（ともしびの座標。0=その場にいる）
  * @param onLand 持ち上げられたあと、地面に落ちたとき
+ * @param seat true のとき、この画面のともしびの居場所として扱う。画面を切り替えると、前の画面の居場所から移ってくる（[TravelLayer]）
  * @param speech 話しているひとこと。変わると口を動かす
  * @param animate false のときは静止画として描く（設定・アニメーション削減時）
  * @param calm true のときは、息とまばたきだけにする（集中しているときに気が散らないように）
@@ -115,6 +119,7 @@ fun Tomoshibi(
     roam: Float = 0f,
     speech: String? = null,
     onLand: () -> Unit = {},
+    seat: Boolean = false,
     controller: TomoshibiController = rememberTomoshibiController(mood, level),
     previewPose: TomoshibiPose? = null,
 ) {
@@ -123,6 +128,11 @@ fun Tomoshibi(
     val sketch = remember { TomoshibiSketch() }
     var inView by remember { mutableStateOf(true) }
     val finger = LocalFinger.current
+    val traveler = LocalTraveler.current.takeIf { seat && !still }
+    val screen = LocalLifecycleOwner.current
+    val place = remember(traveler, screen, controller) { traveler?.let { Seat(controller, screen) } }
+    val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat()
+    if (traveler != null && place != null) DisposableEffect(traveler, place) { onDispose { traveler.leave(place) } }
     val currentWalk by rememberUpdatedState(walk)
     val currentLook by rememberUpdatedState(look)
     val currentRadiance by rememberUpdatedState(radiance)
@@ -145,7 +155,7 @@ fun Tomoshibi(
                 if (last < 0) last = now
                 val elapsed = now - last
                 if (!motion.resting || elapsed >= REST_FRAME_NANOS) {
-                    motion.walk = currentWalk()
+                    motion.walk = currentWalk() + if (traveler != null && place != null) traveler.walkOf(place) else 0f
                     motion.look = currentLook()
                     motion.radiance = currentRadiance
                     controller.follow(finger)
@@ -178,8 +188,17 @@ fun Tomoshibi(
                 inView = !it.boundsInWindow().isEmpty
                 controller.origin = it.positionInWindow()
                 controller.side = it.size.width.toFloat()
+                if (traveler != null && place != null) {
+                    place.inView = inView
+                    if (!place.placed) {
+                        place.placed = true
+                        traveler.settle(place, windowWidth)
+                    }
+                }
             },
     ) {
+        // 別の画面から移ってくるあいだは、TravelLayer が描く
+        if (place?.empty == true) return@Canvas
         val shown = previewPose ?: controller.pose
         drawTomoshibi(shown, sketch) { t ->
             // 寝息：ゆらゆら昇りながら、ふわっと出てふわっと消える
@@ -393,6 +412,7 @@ fun MascotCard(
             habit = habit,
             speech = shown,
             onLand = { chat.touch(MascotTouch.LAND) },
+            seat = true,
             controller = controller,
         )
         Spacer(Modifier.width(4.dp))
@@ -439,7 +459,7 @@ fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Mod
             color = bubble,
             contentColor = accents.onBubble,
             shape = RoundedCornerShape(24.dp),
-            modifier = (if (below) Modifier.padding(bottom = 11.dp) else Modifier.padding(start = 12.dp)).fillMaxWidth(),
+            modifier = if (below) Modifier.padding(bottom = 11.dp) else Modifier.padding(start = 12.dp).fillMaxWidth(),
         ) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = if (below) 10.dp else 14.dp)) {
                 AnimatedContent(

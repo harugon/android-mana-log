@@ -63,6 +63,7 @@ import com.harugon.manalog.ui.groups.GroupEditScreen
 import com.harugon.manalog.ui.groups.GroupsScreen
 import com.harugon.manalog.ui.home.HomeScreen
 import com.harugon.manalog.ui.mascot.FingerArea
+import com.harugon.manalog.ui.mascot.TravelLayer
 import com.harugon.manalog.ui.onboarding.OnboardingScreen
 import com.harugon.manalog.ui.settings.NotificationSettingsScreen
 import com.harugon.manalog.ui.settings.SettingsScreen
@@ -179,7 +180,8 @@ private fun MainScaffold(
         navigationSuiteType = navType,
         containerColor = MaterialTheme.colorScheme.background,
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        // タブを切り替えると、ともしびも次の画面の居場所へ跳んでいく
+        TravelLayer(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             // タブレット・折りたたみ端末では読みやすい幅に収める
             // （「できた！」画面は背景を端まで描くので、中身だけを画面側で収める）
             val width = if (currentRoute == Routes.TIMER_DONE) Modifier else Modifier.widthIn(max = 840.dp)

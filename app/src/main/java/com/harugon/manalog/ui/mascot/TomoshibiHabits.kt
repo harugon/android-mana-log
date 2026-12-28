@@ -239,6 +239,21 @@ internal object TouchActs {
         travel = Keys(0f, 0f, 0.14f, 0f, 1.02f, 1f, 1.3f, 1f),
     )
 
+    /** 地面を離れる時刻と、跳んでいる長さ（画面から画面への移動） */
+    const val LEAP_AT = 0.12f
+    const val LEAP_FLIGHT = 0.46f
+
+    /** 別の場所へ、ぴょーんと跳び移る */
+    val LEAP = Act(
+        1.1f, listOf(Hop(LEAP_AT, LEAP_FLIGHT, 74f)),
+        Ch.STRETCH to Keys(0f, 0f, 0.09f, -0.17f, 0.2f, 0.1f, 0.4f, 0.02f, 0.58f, 0f),
+        Ch.LEAN to Keys(0f, 0f, 0.09f, -0.06f, 0.26f, 0.2f, 0.58f, 0.04f, 0.95f, 0f),
+        Ch.TURN to Keys(0f, 0f, 0.09f, 0.1f, 0.26f, 0.5f, 0.5f, 0.42f, 0.9f, 0f),
+        Ch.ARM_LEFT to Keys(0f, 0f, 0.09f, -20f, 0.24f, 104f, 0.5f, 88f, 0.62f, 40f, 1.05f, 0f),
+        Ch.ARM_RIGHT to Keys(0f, 0f, 0.09f, -20f, 0.24f, 104f, 0.5f, 88f, 0.62f, 40f, 1.05f, 0f),
+        Ch.MOUTH to Keys(0f, 0f, 0.1f, 0f, 0.22f, 0.8f, 0.7f, 0.7f, 1.05f, 0f),
+    )
+
     /** ぽよんと着地して、ばんざい */
     val LAND = Act(
         1.3f, emptyList(),

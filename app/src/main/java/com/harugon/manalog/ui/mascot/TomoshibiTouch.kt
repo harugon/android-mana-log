@@ -219,7 +219,7 @@ private suspend fun AwaitPointerEventScope.rub(motion: TomoshibiMotion, down: Po
         if (change == null || change.isConsumed) return
         change.consume()
         val moved = change.position.x - down.position.x
-        if (change.changedToUp()) {
+        if (!change.pressed) {
             val quick = change.uptimeMillis - down.uptimeMillis < FLICK_MILLIS
             if (quick && abs(place(change.position).x - place(down.position).x) > FLICK_DISTANCE) {
                 motion.flick(moved)
@@ -247,9 +247,9 @@ private suspend fun AwaitPointerEventScope.lift(motion: TomoshibiMotion, down: P
     try {
         while (true) {
             val change = next(down.id) ?: return
-            val up = change.changedToUp()
+            // 取り消されたときの知らせは消費済みで届くので、changedToUp では気づけない
             change.consume()
-            if (up) return
+            if (!change.pressed) return
             val p = place(change.position)
             if (!lifted && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                 lifted = true
@@ -267,7 +267,7 @@ private suspend fun AwaitPointerEventScope.waitForUp(id: PointerId) {
     while (true) {
         val change = next(id) ?: return
         change.consume()
-        if (change.changedToUp() || !change.pressed) return
+        if (!change.pressed) return
     }
 }
 

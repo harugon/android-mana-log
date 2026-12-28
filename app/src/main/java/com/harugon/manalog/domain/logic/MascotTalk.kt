@@ -112,7 +112,7 @@ object TimerCheer {
     }
 
     /** 終了の確認で、手を上げて待っているともしび */
-    const val HIGH_FIVE_INVITE = "おつかれさま！ハイタッチしよう！"
+    const val HIGH_FIVE_INVITE = "やったね！ハイタッチしよう！"
     const val SHORT_REST = "またいつでも呼んでね！"
 
     /** 本とノートを持ち替える間隔（分） */

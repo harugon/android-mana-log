@@ -138,6 +138,7 @@ internal fun TomoshibiStage(
                     roam = if (life.scene == HomeLife.Scene.STROLL || life.scene == HomeLife.Scene.MORNING) room else 0f,
                     speech = shown,
                     onLand = { chat.touch(MascotTouch.LAND) },
+                    seat = true,
                     controller = controller,
                 )
             }

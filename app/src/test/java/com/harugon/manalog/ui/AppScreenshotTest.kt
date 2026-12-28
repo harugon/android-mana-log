@@ -183,7 +183,7 @@ class AppScreenshotTest {
         scenario.recreate()
         compose.onNodeWithText("ホーム").performClick()
         compose.waitUntilText("連続達成")
-        compose.onNodeWithText("今日の学習").performScrollTo()
+        compose.onNode(hasContentDescription("ともしび：", substring = true)).performScrollTo()
         capture("09_home_dark")
         compose.onNodeWithText("カレンダー").performClick()
         compose.waitUntilText("凡例")
@@ -201,7 +201,7 @@ class AppScreenshotTest {
         compose.waitUntil(15_000) {
             compose.onAllNodes(hasContentDescription("今日の目標達成", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("今日の学習").performScrollTo()
+        compose.onNode(hasContentDescription("ともしび：", substring = true)).performScrollTo()
         compose.waitForIdle()
         capture("15_home_done")
 

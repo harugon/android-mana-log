@@ -674,19 +674,21 @@ private fun FinishMascot(cheerful: Boolean, level: Int, animate: Boolean) {
     val mood = if (cheerful) MascotMood.CELEBRATE else MascotMood.IDLE
     val controller = rememberTomoshibiController(mood, level)
     val chat = rememberMascotChat(controller, mood, animate, onTap = {})
-    Tomoshibi(
-        mood = mood,
-        celebrateKey = if (cheerful) 1 else 0,
-        modifier = Modifier
-            .mascotSemantics(if (cheerful) TimerCheer.HIGH_FIVE_INVITE else TimerCheer.SHORT_REST, tapLabel = "ハイタッチする", chat)
-            .tomoshibiTouch(controller, lively = !chat.still, onTap = chat::tap, onTouch = chat::touch),
-        size = 120.dp,
-        level = level,
-        animate = animate,
-        habit = if (cheerful) MascotHabit.OFFER else null,
-        onLand = { chat.touch(MascotTouch.LAND) },
-        controller = controller,
-    )
+    val line = chat.reaction ?: if (cheerful) TimerCheer.HIGH_FIVE_INVITE else TimerCheer.SHORT_REST
+    Column(Modifier.mascotSemantics(line, tapLabel = "ハイタッチする", chat), horizontalAlignment = Alignment.CenterHorizontally) {
+        Tomoshibi(
+            mood = mood,
+            celebrateKey = if (cheerful) 1 else 0,
+            modifier = Modifier.tomoshibiTouch(controller, lively = !chat.still, onTap = chat::tap, onTouch = chat::touch),
+            size = 120.dp,
+            level = level,
+            animate = animate,
+            habit = if (cheerful) MascotHabit.OFFER else null,
+            onLand = { chat.touch(MascotTouch.LAND) },
+            controller = controller,
+        )
+        Text(line, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
