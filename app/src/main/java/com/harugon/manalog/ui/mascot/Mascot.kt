@@ -28,9 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,10 +46,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -60,8 +65,14 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.MascotReactions
+import com.harugon.manalog.domain.logic.MascotTouch
+import com.harugon.manalog.haptics.HapticScore
+import com.harugon.manalog.ui.common.Haptics
 import com.harugon.manalog.ui.common.rememberHaptics
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.theme.LocalAccentColors
@@ -80,8 +91,11 @@ private const val REST_FRAME_NANOS = 30_000_000L
  * 画面の外にスクロールしたときや、アプリが裏にあるときは止まる。
  *
  * @param celebrateKey 値が変わるたびに、跳んで一回転する
- * @param pokeKey 値が変わるたびに、ぽよんと跳ねる（タップしたときの反応）
- * @param tickled true のとき、[pokeKey] の反応をくすぐったがる動きにする
+ * @param habit 続ける過ごし方（本を読む・お茶を飲むなど）
+ * @param radiance 今日のがんばりで増える炎の輝き（0..1）
+ * @param roam 自分で歩き回る範囲（ともしびの座標。0=その場にいる）
+ * @param onLand 持ち上げられたあと、地面に落ちたとき
+ * @param seat true のとき、この画面のともしびの居場所として扱う。画面を切り替えると、前の画面の居場所から移ってくる（[TravelLayer]）
  * @param speech 話しているひとこと。変わると口を動かす
  * @param animate false のときは静止画として描く（設定・アニメーション削減時）
  * @param calm true のときは、息とまばたきだけにする（集中しているときに気が散らないように）
@@ -100,24 +114,39 @@ fun Tomoshibi(
     calm: Boolean = false,
     walk: () -> Float = { 0f },
     look: () -> Float = { 0f },
-    pokeKey: Int = 0,
-    tickled: Boolean = false,
+    habit: MascotHabit? = null,
+    radiance: Float = 0f,
+    roam: Float = 0f,
     speech: String? = null,
+    onLand: () -> Unit = {},
+    seat: Boolean = false,
+    controller: TomoshibiController = rememberTomoshibiController(mood, level),
     previewPose: TomoshibiPose? = null,
 ) {
     val still = rememberReducedMotion() || !animate || previewPose != null
-    val motion = remember { TomoshibiMotion(mood, seed = Random.nextInt()) }
+    val motion = controller.motion
     val sketch = remember { TomoshibiSketch() }
-    var pose by remember { mutableStateOf(TomoshibiPose.still(mood, level)) }
     var inView by remember { mutableStateOf(true) }
+    val finger = LocalFinger.current
+    val traveler = LocalTraveler.current.takeIf { seat && !still }
+    val screen = LocalLifecycleOwner.current
+    val place = remember(traveler, screen, controller) { traveler?.let { Seat(controller, screen) } }
+    val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat()
+    if (traveler != null && place != null) DisposableEffect(traveler, place) { onDispose { traveler.leave(place) } }
     val currentWalk by rememberUpdatedState(walk)
     val currentLook by rememberUpdatedState(look)
+    val currentRadiance by rememberUpdatedState(radiance)
+    val currentLand by rememberUpdatedState(onLand)
 
-    LaunchedEffect(still, inView, mood, level, calm) {
+    LaunchedEffect(still, inView, mood, level, calm, habit, roam, if (still) radiance else 0f) {
         motion.mood = mood
         motion.level = level
         motion.calm = calm
-        if (still || !motion.started) pose = TomoshibiPose.still(mood, level)
+        motion.habit = habit
+        motion.roam = roam
+        if (still || !motion.started) {
+            controller.pose = TomoshibiPose.still(mood, level, habit = habit.takeIf { mood != MascotMood.SLEEPY }, radiance = currentRadiance)
+        }
         if (still || !inView) return@LaunchedEffect
         var last = -1L
         while (true) {
@@ -126,10 +155,15 @@ fun Tomoshibi(
                 if (last < 0) last = now
                 val elapsed = now - last
                 if (!motion.resting || elapsed >= REST_FRAME_NANOS) {
-                    motion.walk = currentWalk()
+                    motion.walk = currentWalk() + if (traveler != null && place != null) traveler.walkOf(place) else 0f
                     motion.look = currentLook()
+                    motion.radiance = currentRadiance
+                    controller.follow(finger)
+                    val landings = motion.landings
                     motion.advance(elapsed / 1e9f)
-                    pose = motion.pose
+                    controller.pose = motion.pose
+                    // 弾んで2回つくので、強く落ちた1回目だけ知らせる
+                    if (motion.landings != landings && motion.firstLanding) currentLand()
                     last = now
                 }
             }
@@ -137,10 +171,6 @@ fun Tomoshibi(
     }
     LaunchedEffect(speech) {
         if (speech != null && !still) motion.talk(speech.length)
-    }
-    LaunchedEffect(pokeKey) {
-        if (pokeKey == 0 || still) return@LaunchedEffect
-        if (tickled) motion.tickle() else motion.poke()
     }
     LaunchedEffect(celebrateKey) {
         if (celebrateKey != 0 && !still) motion.celebrate()
@@ -154,9 +184,22 @@ fun Tomoshibi(
     Canvas(
         modifier
             .size(size)
-            .onGloballyPositioned { inView = !it.boundsInWindow().isEmpty },
+            .onGloballyPositioned {
+                inView = !it.boundsInWindow().isEmpty
+                controller.origin = it.positionInWindow()
+                controller.side = it.size.width.toFloat()
+                if (traveler != null && place != null) {
+                    place.inView = inView
+                    if (!place.placed) {
+                        place.placed = true
+                        traveler.settle(place, windowWidth)
+                    }
+                }
+            },
     ) {
-        val shown = previewPose ?: pose
+        // 別の画面から移ってくるあいだは、TravelLayer が描く
+        if (place?.empty == true) return@Canvas
+        val shown = previewPose ?: controller.pose
         drawTomoshibi(shown, sketch) { t ->
             // 寝息：ゆらゆら昇りながら、ふわっと出てふわっと消える
             zs.forEachIndexed { i, z ->
@@ -233,13 +276,99 @@ private data class Particle(
     val color: Color, val w: Float, val h: Float,
 )
 
-/** 続けてタップしたときのひとことを表示しておく時間 */
+/** ふれられたときのひとことを表示しておく時間 */
 private const val REACTION_MILLIS = 3_500L
 
+/** ともしびとのふれあいの状態：続けてタップした回数と、ふれられたときのひとこと */
+@Stable
+internal class MascotChat(private val controller: TomoshibiController, private val haptics: Haptics) {
+    /** ふれられたときのひとこと（null のときは、いつものひとこと） */
+    var reaction by mutableStateOf<String?>(null)
+        internal set
+    internal var mood = MascotMood.IDLE
+    internal var still = false
+    internal var onTap: () -> Unit = {}
+    private var combo = 0
+    private var lastTapAt: Long? = null
+    private var touches = Random.nextInt(100)
+
+    fun tap() {
+        // ハイタッチを待っているときは、どこにふれても手を合わせる
+        if (!still && controller.motion.habit == MascotHabit.OFFER) {
+            controller.motion.highFive(1f)
+            return touch(MascotTouch.HIGH_FIVE)
+        }
+        val now = SystemClock.uptimeMillis()
+        combo = MascotReactions.nextCombo(combo, lastTapAt, now)
+        lastTapAt = now
+        if (MascotReactions.shouldSpin(combo, mood)) {
+            if (!still) controller.motion.celebrate()
+            haptics.celebrate(still = still)
+        } else {
+            if (!still) if (combo >= MascotReactions.TICKLE_FROM) controller.motion.tickle() else controller.motion.poke()
+            haptics.tap()
+        }
+        val line = MascotReactions.line(combo, mood)
+        reaction = line
+        if (line == null) onTap()
+    }
+
+    fun touch(kind: MascotTouch) {
+        when (kind) {
+            MascotTouch.PET -> haptics.play(HapticScore.PURR)
+            MascotTouch.SQUISH, MascotTouch.LIFT -> haptics.tap()
+            MascotTouch.LAND -> haptics.play(HapticScore.DROP)
+            MascotTouch.ROLL -> haptics.play(HapticScore.ROLL)
+            MascotTouch.HIGH_FIVE -> haptics.play(HapticScore.HIGH_FIVE)
+        }
+        reaction = MascotReactions.touched(kind, mood, touches++)
+    }
+
+    /** 画面にさわらずに、ともしびとふれあう操作（読み上げのメニューから選ぶ） */
+    fun actions(): List<CustomAccessibilityAction> = if (still) emptyList() else listOf(
+        CustomAccessibilityAction("なでる") {
+            controller.motion.pet(0f, seconds = 2f)
+            touch(MascotTouch.PET)
+            true
+        },
+        CustomAccessibilityAction("ハイタッチする") {
+            controller.motion.highFive(1f)
+            touch(MascotTouch.HIGH_FIVE)
+            true
+        },
+    )
+}
+
+@Composable
+internal fun rememberMascotChat(controller: TomoshibiController, mood: MascotMood, animate: Boolean, onTap: () -> Unit): MascotChat {
+    val haptics = rememberHaptics()
+    val chat = remember(controller, haptics) { MascotChat(controller, haptics) }
+    chat.mood = mood
+    chat.still = rememberReducedMotion() || !animate
+    chat.onTap = onTap
+    LaunchedEffect(chat.reaction) {
+        if (chat.reaction != null) {
+            delay(REACTION_MILLIS)
+            chat.reaction = null
+        }
+    }
+    return chat
+}
+
+/** ともしびと吹き出しの読み上げ：ひとことを読み、押すと別のひとことになる */
+internal fun Modifier.mascotSemantics(line: String, tapLabel: String, chat: MascotChat): Modifier = clearAndSetSemantics {
+    contentDescription = "ともしび：$line"
+    role = Role.Button
+    liveRegion = LiveRegionMode.Polite
+    onClick(label = tapLabel) { chat.tap(); true }
+    customActions = chat.actions()
+}
+
 /**
- * 「ともしび」と吹き出し（ホーム・初期設定・勉強タイマー）。
+ * 「ともしび」と吹き出し（初期設定・勉強タイマー・各画面）。
  * タップすると小さく跳ねて [onTap] を呼ぶ（別のひとことを聞く）。続けてタップすると、くすぐったがって
  * 専用のひとことを返し、[MascotReactions.SPIN_AT] 回でくるっと回る。
+ * なでる・押さえる・持ち上げる・転がす・ハイタッチにも応える（[tomoshibiTouch]）。
  * @param calm 自分からは大きく動かない（[Tomoshibi] の calm）
  */
 @Composable
@@ -255,78 +384,66 @@ fun MascotCard(
     size: Dp = 92.dp,
     tapLabel: String = "別のひとことを聞く",
     calm: Boolean = false,
+    habit: MascotHabit? = null,
 ) {
-    val haptics = rememberHaptics()
-    val reduced = rememberReducedMotion()
-    var pokeKey by remember { mutableIntStateOf(0) }
-    var spinKey by remember { mutableIntStateOf(0) }
-    var combo by remember { mutableIntStateOf(0) }
-    var lastTapAt by remember { mutableStateOf<Long?>(null) }
-    var reaction by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(reaction) {
-        if (reaction != null) {
-            delay(REACTION_MILLIS)
-            reaction = null
-        }
-    }
-    val handleTap: () -> Unit = {
-        val now = SystemClock.uptimeMillis()
-        combo = MascotReactions.nextCombo(combo, lastTapAt, now)
-        lastTapAt = now
-        pokeKey++
-        if (MascotReactions.shouldSpin(combo, mood)) {
-            spinKey++
-            haptics.celebrate(still = reduced || !animate)
-        } else {
-            haptics.tap()
-        }
-        val line = MascotReactions.line(combo, mood)
-        reaction = line
-        if (line == null) onTap()
-    }
-    val shown = reaction ?: message
+    val controller = rememberTomoshibiController(mood, level)
+    val chat = rememberMascotChat(controller, mood, animate, onTap)
+    val shown = chat.reaction ?: message
     Row(
         modifier
             .fillMaxWidth()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = handleTap,
+                onClick = chat::tap,
             )
-            .clearAndSetSemantics {
-                contentDescription = "ともしび：$shown"
-                role = Role.Button
-                liveRegion = LiveRegionMode.Polite
-                onClick(label = tapLabel) { handleTap(); true }
-            },
+            .mascotSemantics(shown, tapLabel, chat),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Tomoshibi(
             mood = mood,
-            celebrateKey = celebrateKey + spinKey,
+            celebrateKey = celebrateKey,
+            // 持ち上げたり転がしたりすると、吹き出しの前へ出る
+            modifier = Modifier.zIndex(1f).tomoshibiTouch(controller, lively = !chat.still, onTap = chat::tap, onTouch = chat::touch),
             size = size,
             level = level,
             animate = animate,
             calm = calm,
-            pokeKey = pokeKey,
-            tickled = combo >= MascotReactions.TICKLE_FROM,
+            habit = habit,
             speech = shown,
+            onLand = { chat.touch(MascotTouch.LAND) },
+            seat = true,
+            controller = controller,
         )
         Spacer(Modifier.width(4.dp))
-        SpeechBubble(shown, aiGenerated && reaction == null, Modifier.weight(1f))
+        SpeechBubble(shown, aiGenerated && chat.reaction == null, Modifier.weight(1f))
     }
 }
 
 /** 吹き出しの改行：小さい「ょ」や「。」を行の先頭に置かず、端末が対応していれば文節で折り返す */
 internal val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase)
 
+/** @param below true のとき、しっぽを下の真ん中に付ける（ともしびの頭の上に出す吹き出し） */
 @Composable
-fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier) {
+fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier, below: Boolean = false) {
     val accents = LocalAccentColors.current
     val bubble = accents.bubble
     Box(modifier) {
         // しっぽ：先が丸く、ともしびのほうへふわっと曲がる形
-        Canvas(Modifier.size(16.dp, 22.dp).align(Alignment.CenterStart)) {
+        if (below) {
+            Canvas(Modifier.size(24.dp, 14.dp).align(Alignment.BottomCenter)) {
+                val w = size.width
+                val h = size.height
+                val p = Path().apply {
+                    moveTo(0f, 0f)
+                    quadraticTo(w * 0.36f, h * 0.3f, w * 0.44f, h * 0.88f)
+                    quadraticTo(w * 0.5f, h * 1.06f, w * 0.56f, h * 0.88f)
+                    quadraticTo(w * 0.76f, h * 0.36f, w, 0f)
+                    close()
+                }
+                drawPath(p, bubble)
+            }
+        } else Canvas(Modifier.size(16.dp, 22.dp).align(Alignment.CenterStart)) {
             val w = size.width
             val h = size.height
             val p = Path().apply {
@@ -342,9 +459,9 @@ fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Mod
             color = bubble,
             contentColor = accents.onBubble,
             shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.padding(start = 12.dp).fillMaxWidth(),
+            modifier = if (below) Modifier.padding(bottom = 11.dp) else Modifier.padding(start = 12.dp).fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = if (below) 10.dp else 14.dp)) {
                 AnimatedContent(
                     targetState = message,
                     transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut() },

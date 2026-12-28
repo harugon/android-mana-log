@@ -33,9 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.logic.Greeting
-import com.harugon.manalog.domain.logic.MascotMood
+import com.harugon.manalog.domain.logic.HomeLife
+import com.harugon.manalog.domain.logic.StudyTimer
+import com.harugon.manalog.domain.logic.StudyTimerState
+import com.harugon.manalog.domain.logic.TimerCheer
 import com.harugon.manalog.domain.logic.TodayStart
 import com.harugon.manalog.domain.model.CoverageStatus
 import com.harugon.manalog.ui.CheerUi
@@ -49,7 +53,6 @@ import com.harugon.manalog.ui.common.ScreenLoading
 import com.harugon.manalog.ui.common.rememberHaptics
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.common.tryStart
-import com.harugon.manalog.ui.forest.GrowthCard
 import com.harugon.manalog.ui.forest.GrowthCelebrationDialog
 import com.harugon.manalog.ui.mascot.ConfettiOverlay
 import com.harugon.manalog.ui.mascot.MascotCard
@@ -93,6 +96,23 @@ fun HomeScreen(
             haptics.celebrate(still = reduced || stats?.snapshot?.settings?.growth?.animation == false)
             vm.markCelebrated(c.date)
         }
+    }
+
+    // ともしびの登場：朝いちばんは目を覚ますところから、しばらくぶりなら奥から駆けてくる
+    var entrance by remember { mutableStateOf(HomeLife.Entrance.NONE) }
+    var arrivals by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(stats != null && cheer != null) {
+        val s = stats
+        val c = cheer
+        if (s != null && c != null) {
+            val last = vm.lastHomeVisit(s)
+            val e = HomeLife.entrance(HomeLife.scene(s.hourOfDay, c.mood), last, System.currentTimeMillis(), sameDay = last != null && s.calc.dateOf(last) == s.calc.today)
+            if (e != HomeLife.Entrance.NONE) {
+                entrance = e
+                arrivals++
+            }
+        }
+        onPauseOrDispose { if (s != null) vm.markHomeVisited() }
     }
 
     fun launchApp(pkg: String?) {
@@ -167,7 +187,18 @@ fun HomeScreen(
                     onOpenApps = onOpenApps,
                 )
                 timer?.let { t -> ActiveTimerCard(t, s, onOpenTimer) }
-                // 使い始めの人には、次にやることをいちばん上に出す
+                // ここがともしびの居場所。開いていちばんに目が合う
+                cheer?.let { c ->
+                    MascotSection(
+                        s, c, vm, timer, celebrateKey, entrance, arrivals,
+                        onTap = {
+                            vm.nextCheer()
+                            if (s.today.achieved) celebrateKey++
+                        },
+                        onOpenForest = onOpenForest,
+                    )
+                }
+                // 使い始めの人には、次にやることを今日の状況より先に出す
                 if (s.guideVisible) {
                     GettingStartedCard(
                         progress = s.guide,
@@ -177,8 +208,8 @@ fun HomeScreen(
                         onDismiss = vm::dismissGuide,
                     )
                 }
-                // 今日の状況（進み具合・連続達成）をいちばん目立つ位置に
-                TodayHeroCard(s, mood = cheer?.mood ?: MascotMood.IDLE, celebrateKey = celebrateKey, onOpenDetail = { onOpenDay(s.calc.today) })
+                // 今日の状況（進み具合・連続達成）
+                TodayHeroCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
                 // 次にやることを1つだけ、すぐ下に
                 val measuring = system.usageGranted
                 val start = remember(s, measuring) {
@@ -201,16 +232,6 @@ fun HomeScreen(
                     onQuickStart = ::quickStart,
                     onManual = { showManual = true },
                 )
-                cheer?.let { c ->
-                    MascotSection(
-                        s, c, vm, celebrateKey,
-                        onTap = {
-                            vm.nextCheer()
-                            if (s.today.achieved) celebrateKey++
-                        },
-                        onOpenForest = onOpenForest,
-                    )
-                }
                 if (s.today.groups.isNotEmpty()) GroupsCard(s, onOpenGroups)
                 StudyCard(
                     s,
@@ -257,40 +278,62 @@ fun HomeScreen(
     }
 }
 
-/** ともしび（育成カード、または育成を非表示にしている場合はキャラクターと吹き出しだけ） */
+/** ともしび（森の居場所・折りたたんだカード・育成を非表示にしている場合はキャラクターと吹き出しだけ） */
 @Composable
 private fun MascotSection(
     s: StatsBundle,
     c: CheerUi,
     vm: MainViewModel,
+    timer: StudyTimerState?,
     celebrateKey: Int,
+    entrance: HomeLife.Entrance,
+    arrivals: Int,
     onTap: () -> Unit,
     onOpenForest: () -> Unit,
 ) {
     val growthPrefs = s.snapshot.settings.growth
-    if (growthPrefs.homeVisible) {
-        GrowthCard(
-            growth = s.growth,
-            scene = vm.forestScene(s),
-            message = c.message,
-            mood = c.mood,
-            aiGenerated = c.aiGenerated,
-            celebrateKey = celebrateKey,
-            collapsed = growthPrefs.homeCollapsed,
-            animate = growthPrefs.animation,
-            onTapMascot = onTap,
-            onToggleCollapsed = { vm.setGrowthHomeCollapsed(!growthPrefs.homeCollapsed) },
-            onOpenForest = onOpenForest,
-        )
-    } else {
-        MascotCard(
+    val timing = TimerCheer.scene(timer?.let { StudyTimer.normalize(it, s.now).first })
+    val scene = HomeLife.scene(s.hourOfDay, c.mood, timing)
+    val life = HomeMascot(
+        scene = scene,
+        habit = if (scene == HomeLife.Scene.TOGETHER) TimerCheer.habit(timing, ((timer?.phaseElapsed(s.now) ?: 0) / 60_000).toInt()) else HomeLife.habit(scene),
+        radiance = HomeLife.radiance(s.today),
+        lantern = HomeLife.lantern(scene, s.hourOfDay),
+        entrance = entrance,
+        arrivals = arrivals,
+    )
+    val level = s.growth.level.level
+    when {
+        !growthPrefs.homeVisible -> MascotCard(
             message = c.message,
             mood = c.mood,
             aiGenerated = c.aiGenerated,
             celebrateKey = celebrateKey,
             onTap = onTap,
             size = 112.dp,
-            level = s.growth.level.level,
+            level = level,
+            animate = growthPrefs.animation,
+            habit = life.habit,
+        )
+        growthPrefs.homeCollapsed -> TomoshibiCompactCard(
+            growth = s.growth,
+            cheer = c,
+            life = life,
+            celebrateKey = celebrateKey,
+            animate = growthPrefs.animation,
+            onTap = onTap,
+            onExpand = { vm.setGrowthHomeCollapsed(false) },
+        )
+        else -> TomoshibiStage(
+            growth = s.growth,
+            forest = vm.forestScene(s),
+            cheer = c,
+            life = life,
+            celebrateKey = celebrateKey,
+            animate = growthPrefs.animation,
+            onTap = onTap,
+            onCollapse = { vm.setGrowthHomeCollapsed(true) },
+            onOpenForest = onOpenForest,
         )
     }
 }

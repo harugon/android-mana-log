@@ -1,5 +1,6 @@
 package com.harugon.manalog.ui.mascot
 
+import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import kotlin.math.PI
 import kotlin.math.abs
@@ -39,11 +40,18 @@ internal object Ch {
     const val ARM_RIGHT = 15
     const val SPARKLE = 16
     const val SNOOZE = 17
-    const val COUNT = 18
+    /** 腕を体の前に回す・座る */
+    const val HOLD = 18
+    const val SIT = 19
+    /** 転がる角度（度） */
+    const val ROLL = 20
+    /** ハイタッチの星の広がり */
+    const val BURST = 21
+    const val COUNT = 22
 }
 
 /** 表情ごとの基本の姿勢 */
-private fun moodBase(mood: MascotMood): FloatArray = FloatArray(Ch.COUNT).also { c ->
+internal fun moodBase(mood: MascotMood): FloatArray = FloatArray(Ch.COUNT).also { c ->
     c[Ch.STRETCH] = 1f
     c[Ch.EYE] = 1f
     c[Ch.EYE_SCALE] = 1f
@@ -95,8 +103,22 @@ fun TomoshibiPose.Companion.waving(level: Int = 4): TomoshibiPose = still(Mascot
 )
 
 /** 止まった1枚の絵（ウィジェット・画像保存・アニメーションを使わない設定） */
-fun TomoshibiPose.Companion.still(mood: MascotMood, level: Int = 4, orbit: Float = 0.1f): TomoshibiPose =
-    poseOf(moodBase(mood), level).copy(orbit = orbit)
+fun TomoshibiPose.Companion.still(
+    mood: MascotMood,
+    level: Int = 4,
+    orbit: Float = 0.1f,
+    habit: MascotHabit? = null,
+    radiance: Float = 0f,
+): TomoshibiPose {
+    if (habit == null) return poseOf(moodBase(mood), level).copy(orbit = orbit, radiance = radiance)
+    val h = Habits.of(habit)
+    val c = moodBase(MascotMood.IDLE)
+    h.addTo(c, h.stillAt)
+    return poseOf(c, level).copy(
+        orbit = orbit, radiance = radiance,
+        prop = h.prop, propScale = if (h.prop == TomoshibiProp.NONE) 0f else 1f, propPhase = h.phase?.at(h.stillAt) ?: 0f,
+    )
+}
 
 private fun poseOf(c: FloatArray, level: Int) = TomoshibiPose(
     level = level,
@@ -119,6 +141,10 @@ private fun poseOf(c: FloatArray, level: Int) = TomoshibiPose(
     armRight = c[Ch.ARM_RIGHT],
     sparkle = c[Ch.SPARKLE],
     snooze = c[Ch.SNOOZE],
+    hold = c[Ch.HOLD],
+    sit = c[Ch.SIT],
+    roll = c[Ch.ROLL],
+    burst = c[Ch.BURST],
 )
 
 /** 炎の先の曲がりすぎを、急に止めずにおさえる */
@@ -170,8 +196,18 @@ internal class Spring(var value: Float, hz: Float, damping: Float) {
 /** 跳ねる：[at] 秒から [seconds] 秒間、[height] の高さまで（放物線） */
 internal class Hop(val at: Float, val seconds: Float, val height: Float)
 
-/** 演技。[tracks] は基本の姿勢に足す量 */
-internal class Act(val seconds: Float, val hops: List<Hop>, vararg val tracks: Pair<Int, Keys>) {
+/**
+ * 演技。[tracks] は基本の姿勢に足す量
+ * @param keepsHabit 本やお茶を持ったまま演じる（false のときは、いったん片づける）
+ * @param travel 横へ動く演技の進み具合（0..1）
+ */
+internal class Act(
+    val seconds: Float,
+    val hops: List<Hop>,
+    vararg val tracks: Pair<Int, Keys>,
+    val keepsHabit: Boolean = false,
+    val travel: Keys? = null,
+) {
     fun lift(t: Float): Float {
         for (h in hops) {
             val u = (t - h.at) / h.seconds
@@ -324,26 +360,60 @@ private const val TWO_PI = (2 * PI).toFloat()
 
 /**
  * ともしびの動きを進める。[advance] に経過時間を渡すと [pose] が変わる。
- * [calm] のときは、息をする・まばたきするだけにして、自分からは動かない（集中しているときなど）。
+ *
+ * - [calm] のときは、息をする・まばたきする・[habit] を続けるだけにして、自分からは動かない（集中しているときなど）。
+ * - [habit] を決めると、本を読む・お茶を飲むなどの過ごし方をくり返す。さわられたり、ほかの演技をしたりしているあいだは
+ *   持ち物を片づけて、終わるとまた続きを始める。
+ * - さわられたとき：[press]・[grab]・[pet]・[flick]・[highFive]。眠っているときは、起こしてしまわず寝ぼけて応える。
  */
 class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     var mood: MascotMood = mood
         set(value) {
             if (value == field) return
-            val before = target(0f)
-            field = value
-            base = moodBase(value)
-            carryFrom(before)
+            switch {
+                field = value
+                base = moodBase(value)
+            }
             nextActAt = time + 1.2f + random.nextFloat() * 2f
+        }
+
+    /** 続ける過ごし方（null=ふだんどおり） */
+    var habit: MascotHabit? = null
+        set(value) {
+            if (value == field) return
+            switch {
+                field = value
+                habitTime = 0f
+            }
+            nextActAt = max(nextActAt, time + 4f)
         }
     var level = 4
     var calm = false
 
-    /** 歩く速さと向き（-1=左, 1=右, 0=止まっている） */
+    /** 歩く速さと向き（-1=左, 1=右, 0=止まっている）。画面の中での位置は、呼び出し側が動かす */
     var walk = 0f
 
     /** 視線を向けたい方向（-1..1） */
     var look = 0f
+
+    /** 今日のがんばりで増える炎の輝き（0..1） */
+    var radiance = 0f
+
+    /** 自分で歩き回る範囲（ともしびの座標。0=その場にいる） */
+    var roam = 0f
+
+    /** 転がったり運ばれたりできる範囲（ともしびの座標）：左・右・上 */
+    var roomLeft = 40f
+    var roomRight = 40f
+    var roomTop = 60f
+
+    /** 落ちて地面についた回数（着地の手ごたえを鳴らすために数える） */
+    var landings = 0
+        private set
+
+    /** 最後に地面についたのが、離されて落ちたとき（そのあとの小さな弾みではない）か */
+    var firstLanding = false
+        private set
 
     /** 1度でも時間を進めたか */
     var started = false
@@ -353,10 +423,19 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         private set
 
     /** 大きく動いていない（描き直しを間引いても、なめらかさが変わらない） */
-    val resting: Boolean get() = act == null && talkUntil < time && abs(wobble.velocity) < 0.05f && abs(stride.value) < 0.02f
+    val resting: Boolean
+        get() = (act == null || act?.keepsHabit == true) && talkUntil < time && abs(wobble.velocity) < 0.05f && !walking &&
+            !touched && coming <= 0f && (propSize.value - propGoal).let { abs(it) < 0.02f } && attention.value < 0.02f
+
+    /** 持ち上げられている・落ちている・押されている・なでられている */
+    val touched: Boolean get() = held || falling || pressed || time < petUntil || abs(squish.value) > 0.01f
+
+    val asleep: Boolean get() = mood == MascotMood.SLEEPY
+    private val walking: Boolean get() = abs(walk) > 0.05f || abs(stride.value) > 0.02f || abs(auto.value) > 0.02f
 
     private val random = Random(seed)
     private var base = moodBase(mood)
+    private val idleBase = moodBase(MascotMood.IDLE)
     private var time = 0f
 
     private var act: Act? = null
@@ -365,6 +444,15 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     private var lastIdle: Act? = null
     private var nextActAt = 2.5f + random.nextFloat() * 3f
     private var pokes = 0
+    private var lastTickle: Act? = null
+
+    // 過ごし方と持ち物。持ち物は、いったん小さくなってから持ち替える
+    private var habitOn = false
+    private var habitTime = 0f
+    private var prop = TomoshibiProp.NONE
+    private var propGoal = 0f
+    private var propPhase = 0f
+    private val propSize = Spring(0f, 3.4f, 0.62f)
 
     // 表情・演技が切り替わったときの差。いまの姿勢から始めて、すぐに消えていく
     private val carry = Array(Ch.COUNT) { Spring(0f, 2.6f, 1f) }
@@ -386,6 +474,43 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     private val stride = Spring(0f, 1.8f, 1f)
     private var steps = 0f
 
+    // 見つめる先（指の位置）
+    private var watching = false
+    private var watchX = 0f
+    private var watchY = 0f
+    private val attention = Spring(0f, 2.6f, 1f)
+
+    // いる場所：x はいつもの場所からの横のずれ、height は持ち上げられた高さ
+    private val x = Spring(0f, 4.6f, 0.72f)
+    private val height = Spring(0f, 4.6f, 0.72f)
+    private var goal = 0f
+    private var goAt = 0f
+    private val auto = Spring(0f, 1.8f, 1f)
+    private var rollFrom = 0f
+    private var rollTo = 0f
+
+    // さわられたとき
+    private var pressed = false
+    private var held = false
+    private var falling = false
+    private var bounced = false
+    private var grabX = 0f
+    private var grabH = 0f
+    private var kick = 0f
+    private val dangle = Spring(0f, 3f, 1f)
+    private val swing = Spring(0f, 1.5f, 0.28f)
+    private val squish = Spring(0f, 3.1f, 0.34f)
+    private var petUntil = -1f
+    private var petFrom = -1f
+    private var petSide = 0f
+    private val petting = Spring(0f, 2.4f, 1f)
+    private val nestle = Spring(0f, 1.8f, 0.8f)
+    private val love = Spring(0f, 1.3f, 1f)
+
+    /** 奥から駆けてくる残り（1=奥、0=着いた） */
+    private var coming = 0f
+    private val bright = Spring(0f, 0.7f, 1f)
+
     // 遅れてついてくるところ
     private val tip = Spring(base[Ch.TIP], 2.3f, 0.36f)
     private val reach = Spring(base[Ch.REACH], 2.9f, 0.34f)
@@ -401,50 +526,231 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     /** タップされた */
     fun poke() {
         pokes++
-        play(if (mood == MascotMood.SLEEPY) Acts.DROWSY else Acts.POKE, if (pokes % 2 == 0) -1f else 1f)
+        play(if (asleep) Acts.DROWSY else Acts.POKE, if (pokes % 2 == 0) -1f else 1f)
     }
 
-    /** 続けてタップされて、くすぐったい */
+    /** 続けてタップされて、くすぐったい。同じ反応は続けない */
     fun tickle() {
         pokes++
-        play(if (mood == MascotMood.SLEEPY) Acts.DROWSY else Acts.TICKLE, if (pokes % 2 == 0) -1f else 1f)
+        val next = if (asleep) Acts.DROWSY else TouchActs.TICKLES.filter { it !== lastTickle }.let { it[random.nextInt(it.size)] }
+        lastTickle = next
+        play(next, if (pokes % 2 == 0) -1f else 1f)
     }
 
     /** お祝い */
     fun celebrate() = play(Acts.CELEBRATE, 1f)
 
+    /** 眠っている姿から始めて、目を覚まし、のびをする（朝いちばんに会ったとき） */
+    fun wake() {
+        if (asleep) return
+        play(TouchActs.WAKE)
+        carry.forEach {
+            it.value = 0f
+            it.velocity = 0f
+        }
+        val from = target(0f)
+        tip.value = from[Ch.TIP]
+        reach.value = from[Ch.REACH]
+        armLeft.value = from[Ch.ARM_LEFT]
+        armRight.value = from[Ch.ARM_RIGHT]
+    }
+
+    /** [side]（-1=左、1=右）の手でハイタッチする */
+    fun highFive(side: Float) = play(if (asleep) Acts.DROWSY else TouchActs.HIGH_FIVE, if (side < 0) -1f else 1f)
+
+    /** [direction]（-1=左、1=右）へ転がる。落ち着いたら、歩いて元の場所へ戻る */
+    fun flick(direction: Float) {
+        if (held || falling) return
+        petUntil = -1f
+        val side = if (direction < 0) -1f else 1f
+        if (asleep) return play(Acts.DROWSY, side)
+        rollFrom = x.value
+        rollTo = (x.value + side * ROLL_DISTANCE).coerceIn(-roomLeft, roomRight)
+        play(TouchActs.ROLL, side)
+        goBackAfter(TouchActs.ROLL.seconds + 0.7f)
+    }
+
+    /** 奥から駆けてくる */
+    fun arrive() {
+        if (asleep) return
+        coming = 1f
+        nextActAt = time + ARRIVE_SECONDS + 0.1f
+        lastIdle = null
+    }
+
+    /** [toward]（負=左、正=右）のほうへ跳び移る。横への移動そのものは、呼び出し側が描く位置で表す */
+    fun leap(toward: Float) = play(TouchActs.LEAP, if (toward < 0) -1f else 1f)
+
+    /** [other] のいまの姿勢を引き継ぐ。別の画面のともしびが、同じ一匹に見えるようにする */
+    internal fun adopt(other: TomoshibiMotion) {
+        if (!other.started) return
+        val to = target(0f)
+        for (i in 0 until Ch.COUNT) {
+            var d = other.now[i] - to[i]
+            if (i == Ch.BURST) continue
+            if (i == Ch.TURN) d -= TWO_PI * round(d / TWO_PI)
+            if (i == Ch.ROLL) d -= 360f * round(d / 360f)
+            carry[i].value = d
+            carry[i].velocity = 0f
+        }
+        liftCarry.value = other.lift
+        lastLift = other.lift
+        for ((mine, theirs) in listOf(
+            tip to other.tip, reach to other.reach, lobe to other.lobe, armLeft to other.armLeft, armRight to other.armRight, bright to other.bright, propSize to other.propSize,
+        )) {
+            mine.value = theirs.value
+            mine.velocity = theirs.velocity
+        }
+        prop = other.prop
+        propPhase = other.propPhase
+        lastTurn = other.lastTurn
+        lastX = other.lastX
+        breathPhase = other.breathPhase
+        flicker = other.flicker
+        started = true
+        advance(0.001f)
+    }
+
+    /** 押さえられて、ぷにっとつぶれる */
+    fun press() {
+        pressed = true
+        hush()
+    }
+
+    fun unpress() {
+        pressed = false
+    }
+
+    /** つまんで持ち上げる。[px]・[ph] は指の位置（足もとの元の場所を原点とし、右・上が正） */
+    fun grab(px: Float, ph: Float) {
+        pressed = false
+        switch {
+            act = null
+            held = true
+            falling = false
+        }
+        height.value += liftCarry.value.coerceAtLeast(0f)
+        liftCarry.value = 0f
+        kick = 1f
+        grabX = px - x.value
+        grabH = ph - height.value
+        drag(px, ph)
+    }
+
+    /** 持ち上げたまま動かす */
+    fun drag(px: Float, ph: Float) {
+        if (!held) return
+        val toX = within(px - grabX, -roomLeft, roomRight)
+        val toH = within(ph - grabH, 0f, roomTop)
+        kick = min(1f, kick + (abs(toX - dragX) + abs(toH - dragH)) * 0.012f)
+        dragX = toX
+        dragH = toH
+    }
+
+    private var dragX = 0f
+    private var dragH = 0f
+
+    /** 手を離す。落ちて、ぽよんと弾んで着地し、歩いて元の場所へ戻る */
+    fun drop() {
+        if (!held) return
+        held = false
+        falling = true
+        bounced = false
+        x.velocity = x.velocity.coerceIn(-260f, 260f)
+        height.velocity = height.velocity.coerceIn(-300f, 260f)
+    }
+
+    /** なでられている。[side] は手のある側（-1..1）。なでているあいだ、くり返し呼ぶ */
+    fun pet(side: Float, seconds: Float = 0.6f) {
+        if (held || falling) return
+        if (time > petUntil) {
+            petFrom = time
+            hush()
+        }
+        petUntil = time + seconds
+        petSide = side.coerceIn(-1f, 1f)
+        nextActAt = max(nextActAt, time + 2.5f)
+    }
+
+    /** 指など、気になるほうを見る（-1..1。右・上が正） */
+    fun watch(toX: Float, toY: Float) {
+        watching = true
+        watchX = toX.coerceIn(-1f, 1f)
+        watchY = toY.coerceIn(-1f, 1f)
+    }
+
+    fun unwatch() {
+        watching = false
+    }
+
     /** ひとことを話す。文字数に合わせて口を動かす */
     fun talk(characters: Int) {
-        if (mood == MascotMood.SLEEPY || characters <= 0) return
+        if (asleep || characters <= 0) return
         talkFrom = time
         talkUntil = time + (characters * 0.06f).coerceIn(0.5f, 2f)
         nextActAt = max(nextActAt, talkUntil + 2f)
     }
 
+    /** 自分から始めた演技を、途中でやめる */
+    private fun hush() {
+        val a = act ?: return
+        if (a === lastIdle) {
+            val lift = a.lift(actTime)
+            switch { act = null }
+            liftCarry.value += lift
+        }
+    }
+
+    private fun goBackAfter(seconds: Float) {
+        goal = 0f
+        goAt = time + seconds
+    }
+
     internal fun play(next: Act, side: Float = 1f) {
-        val before = target(0f)
         val lift = act?.lift(actTime) ?: 0f
-        act = next
-        actTime = 0f
-        mirror = side
-        carryFrom(before)
+        switch {
+            act = next
+            actTime = 0f
+            mirror = side
+        }
         liftCarry.value += lift
     }
 
-    /** 切り替える前の姿勢との差を引き継ぐ */
-    private fun carryFrom(before: FloatArray) {
+    /** 演技・表情・過ごし方を切り替える。切り替える前の姿勢との差を引き継ぐ */
+    private inline fun switch(change: () -> Unit) {
+        val before = target(0f)
+        change()
+        settleHabit()
         val after = target(0f)
         for (i in 0 until Ch.COUNT) {
+            // 飛び散った星は、巻き戻さない
+            if (i == Ch.BURST) continue
             var d = before[i] - after[i]
             // 回っている途中なら、近いほうへ戻す
             if (i == Ch.TURN) d -= TWO_PI * round(d / TWO_PI)
+            if (i == Ch.ROLL) d -= 360f * round(d / 360f)
             carry[i].value += d
         }
     }
 
-    /** 基本の姿勢に演技を足した目標 */
+    /** いま、過ごし方を続けられるか */
+    private fun canKeepHabit(): Boolean = habit != null && !asleep && !held && !falling && coming <= 0f && !walking &&
+        abs(x.value) < 3f && act?.keepsHabit != false
+
+    private fun settleHabit() {
+        val on = canKeepHabit()
+        if (on && !habitOn) habitTime = 0f
+        habitOn = on
+    }
+
+    /** 基本の姿勢に、過ごし方と演技を足した目標 */
     private fun target(dt: Float, into: FloatArray = FloatArray(Ch.COUNT)): FloatArray {
-        base.copyInto(into)
+        val daily = habit?.takeIf { habitOn }?.let(Habits::of)
+        (if (daily != null) idleBase else base).copyInto(into)
+        if (daily != null) {
+            habitTime = (habitTime + dt) % daily.seconds
+            daily.addTo(into, habitTime)
+        }
         val a = act ?: return into
         actTime += dt
         for ((channel, keys) in a.tracks) {
@@ -475,34 +781,15 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     private var lift = 0f
     private var talking = 0f
     private var blink = 1f
+    private var pace = 0f
 
     private fun step(dt: Float) {
         time += dt
-        val asleep = mood == MascotMood.SLEEPY
-        val walking = abs(walk) > 0.05f
 
         // 演技の始まりと終わり
-        act?.let { if (actTime >= it.seconds) act = null }
-        if (act == null && time > nextActAt) {
-            if (calm || walking || time < talkUntil) {
-                nextActAt = time + 2f
-            } else {
-                val choices = when (mood) {
-                    MascotMood.IDLE -> Acts.IDLE
-                    MascotMood.CHEER -> Acts.CHEER
-                    MascotMood.CELEBRATE -> Acts.PARTY
-                    MascotMood.SLEEPY -> Acts.SLEEP
-                }.filter { it !== lastIdle }
-                val chosen = choices[random.nextInt(choices.size)]
-                lastIdle = chosen
-                play(chosen, if (random.nextBoolean()) 1f else -1f)
-                nextActAt = time + chosen.seconds + when (mood) {
-                    MascotMood.IDLE -> 4.5f + random.nextFloat() * 4f
-                    MascotMood.SLEEPY -> 6f + random.nextFloat() * 5f
-                    else -> 2.5f + random.nextFloat() * 3f
-                }
-            }
-        }
+        act?.let { if (actTime >= it.seconds) switch { act = null } }
+        if (act == null && time > nextActAt) chooseAct()
+        if (canKeepHabit() != habitOn) switch {}
 
         target(dt, now)
         for (i in 0 until Ch.COUNT) {
@@ -511,7 +798,7 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         }
 
         // 息と炎のゆらめき
-        breathPhase += dt * TWO_PI / if (asleep) 4.4f else if (mood == MascotMood.IDLE) 3.3f else 2.3f
+        breathPhase += dt * TWO_PI / if (asleep) 4.4f else if (mood == MascotMood.IDLE || habitOn) 3.3f else 2.3f
         flicker += dt * if (asleep) 0.5f else 1f
         val inhale = sin(breathPhase)
         now[Ch.STRETCH] += inhale * if (asleep) 0.026f else 0.016f
@@ -520,22 +807,8 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         now[Ch.REACH] += 0.09f * live * noise(flicker, 11f)
         now[Ch.LOBE] += 0.12f * live * noise(flicker, 23f)
 
-        // 視線：ときどきよそを見て、頭があとから向く
-        if (time > gazeAt) {
-            val away = !calm && random.nextFloat() < 0.5f
-            gaze = if (away) (if (random.nextBoolean()) 1f else -1f) * (0.45f + random.nextFloat() * 0.4f) else 0f
-            gazeY = if (away) random.nextFloat() * 0.8f - 0.3f else 0f
-            gazeAt = time + if (away) 0.7f + random.nextFloat() * 1.1f else 2.4f + random.nextFloat() * 3f
-        }
-        val free = act == null && !asleep
-        val wantX = if (abs(look) > 0.05f) look else if (free) gaze else 0f
-        gazeX.step(wantX, dt)
-        gazeV.step(if (free) gazeY else 0f, dt)
-        head.step(wantX, dt)
-        now[Ch.LOOK_X] += gazeX.value
-        now[Ch.LOOK_Y] += gazeV.value
-        now[Ch.TURN] += head.value * 0.24f
-        now[Ch.LEAN] += head.value * 0.03f
+        stepGaze(dt)
+        stepTouch(dt)
 
         // まばたき：すばやく閉じて、少しゆっくり開く
         if (time > blinkAt + BLINK_SECONDS) {
@@ -556,48 +829,241 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
             edge * (0.5f + 0.5f * sin((time - talkFrom) * 31f + 1.4f * sin((time - talkFrom) * 9f)))
         } else 0f
 
+        stepProp(dt)
+        stepPlace(dt)
+
         // 歩く：足を交互に出して、小さく弾む
         stride.step(walk, dt)
-        val pace = abs(stride.value).coerceAtMost(1f)
-        steps += pace * dt * STEPS_PER_SECOND
+        val going = stride.value + auto.value
+        val running = if (coming > 0f) min(1f, min(coming, 1f - coming) * 8f + 0.15f) else 0f
+        pace = max(abs(going).coerceAtMost(1f), running)
+        steps += pace * dt * if (running > 0f) RUN_STEPS_PER_SECOND else STEPS_PER_SECOND
         val bounce = abs(sin(steps * PI.toFloat()))
-        now[Ch.LEAN] += stride.value * 0.13f
-        now[Ch.TURN] += stride.value * 0.5f
+        now[Ch.LEAN] += going * 0.13f
+        now[Ch.TURN] += going * 0.5f
         now[Ch.STRETCH] += (bounce - 0.55f) * 0.09f * pace
 
         // 高さ：着地の速さが、体のつぶれになる
         liftCarry.step(0f, dt)
-        lift = ((act?.lift(actTime) ?: 0f) + liftCarry.value + bounce * 6f * pace).coerceAtLeast(0f)
+        lift = ((act?.lift(actTime) ?: 0f) + liftCarry.value + height.value + bounce * (6f + 5f * running) * pace).coerceAtLeast(0f)
         val rise = (lift - lastLift) / dt
         if (lift <= 0.05f && lastLift > 0.05f) wobble.velocity += rise.coerceAtLeast(-420f) * IMPACT
         wobble.step(0f, dt)
 
         // 炎の先・小さな炎・腕は、体の動きに遅れてついてくる
-        val x = now[Ch.LEAN] * 46f
-        val slide = (x - lastX) / dt + stride.value * 70f
+        val sway = now[Ch.LEAN] * 46f
+        val slide = (sway - lastX) / dt + going * 70f + if (held || falling) x.velocity.coerceIn(-260f, 260f) else 0f
         val spin = ((now[Ch.TURN] - lastTurn) / dt).coerceIn(-14f, 14f)
-        lastX = x
+        lastX = sway
         lastTurn = now[Ch.TURN]
         lastLift = lift
         speed.step(rise.coerceIn(-420f, 420f), dt)
         val fall = -speed.value
+        val swingArms = sin(steps * PI.toFloat()) * 20f * pace
         tip.step(now[Ch.TIP] - slide * 0.0026f - spin * 0.03f, dt)
         reach.step(now[Ch.REACH] + fall * 0.0011f, dt)
         lobe.step(now[Ch.LOBE] - slide * 0.0022f - spin * 0.012f, dt)
-        armLeft.step(now[Ch.ARM_LEFT] + fall * 0.09f + sin(steps * PI.toFloat()) * 20f * pace, dt)
-        armRight.step(now[Ch.ARM_RIGHT] + fall * 0.09f - sin(steps * PI.toFloat()) * 20f * pace, dt)
-        now[Ch.STRETCH] += wobble.value + abs(fall) * 0.0004f
+        // 物を持っている手は、ぶれさせない
+        val loose = 1f - 0.8f * now[Ch.HOLD].coerceIn(0f, 1f)
+        armLeft.step(now[Ch.ARM_LEFT] + (fall * 0.09f + swingArms) * loose, dt)
+        armRight.step(now[Ch.ARM_RIGHT] + (fall * 0.09f - swingArms) * loose, dt)
+        now[Ch.STRETCH] += wobble.value + squish.value + abs(fall) * 0.0004f
+        bright.step(radiance.coerceIn(0f, 1f), dt)
+    }
+
+    /** 合間のしぐさを選ぶ */
+    private fun chooseAct() {
+        if (calm || walking || touched || coming > 0f || attention.value > 0.3f || time < talkUntil) {
+            nextActAt = time + 2f
+            return
+        }
+        // 歩き回れるときは、ときどき場所を変える
+        if (roam > 0f && !asleep && habit == null && random.nextFloat() < 0.6f) {
+            val side = if (x.value > 0f) -1f else 1f
+            goal = (side * roam * (0.35f + 0.65f * random.nextFloat())).coerceIn(-roomLeft, roomRight)
+            goAt = time
+            nextActAt = time + abs(goal - x.value) / WALK_SPEED + 1.5f + random.nextFloat() * 2f
+            return
+        }
+        val daily = habit?.takeIf { habitOn }?.let(Habits::of)
+        val list = daily?.breaks ?: when (mood) {
+            MascotMood.IDLE -> Acts.IDLE
+            MascotMood.CHEER -> Acts.CHEER
+            MascotMood.CELEBRATE -> Acts.PARTY
+            MascotMood.SLEEPY -> Acts.SLEEP
+        }
+        if (list.isEmpty()) {
+            nextActAt = time + 4f
+            return
+        }
+        val choices = list.filter { it !== lastIdle }.ifEmpty { list }
+        val chosen = choices[random.nextInt(choices.size)]
+        lastIdle = chosen
+        play(chosen, if (random.nextBoolean()) 1f else -1f)
+        nextActAt = time + chosen.seconds + when {
+            daily != null -> 7f + random.nextFloat() * 7f
+            mood == MascotMood.IDLE -> 4.5f + random.nextFloat() * 4f
+            mood == MascotMood.SLEEPY -> 6f + random.nextFloat() * 5f
+            else -> 2.5f + random.nextFloat() * 3f
+        }
+    }
+
+    /** 視線：ときどきよそを見て、頭があとから向く。指があるときは、手もとから顔を上げて指を見る */
+    private fun stepGaze(dt: Float) {
+        if (time > gazeAt) {
+            val away = !calm && random.nextFloat() < 0.5f
+            gaze = if (away) (if (random.nextBoolean()) 1f else -1f) * (0.45f + random.nextFloat() * 0.4f) else 0f
+            gazeY = if (away) random.nextFloat() * 0.8f - 0.3f else 0f
+            gazeAt = time + if (away) 0.7f + random.nextFloat() * 1.1f else 2.4f + random.nextFloat() * 3f
+        }
+        val eager = watching && !asleep && !calm && act?.let { it === lastIdle } != false
+        attention.step(if (eager) 1f else 0f, dt)
+        val free = act == null && !asleep && !habitOn
+        val wantX = if (eager) watchX else if (abs(look) > 0.05f) look else if (free) gaze else 0f
+        gazeX.step(wantX, dt)
+        gazeV.step(if (eager) watchY else if (free) gazeY else 0f, dt)
+        head.step(wantX, dt)
+        val a = attention.value.coerceIn(0f, 1f)
+        now[Ch.LOOK_X] = now[Ch.LOOK_X] * (1f - a) + gazeX.value
+        now[Ch.LOOK_Y] = now[Ch.LOOK_Y] * (1f - a) + gazeV.value
+        now[Ch.EYE_SCALE] += 0.05f * a
+        if (habitOn) now[Ch.EYE] = mix(now[Ch.EYE], 1f, a)
+        now[Ch.TURN] += head.value * mix(0.24f, 0.4f, a)
+        now[Ch.LEAN] += head.value * mix(0.03f, 0.1f, a)
+        now[Ch.STRETCH] += gazeV.value * 0.02f * a
+    }
+
+    /** 押される・持ち上げられる・なでられる */
+    private fun stepTouch(dt: Float) {
+        squish.step(if (pressed) -0.25f else 0f, dt)
+        val squashed = (squish.value / -0.25f).coerceIn(0f, 1f)
+        dangle.step(if (held || falling) 1f else 0f, dt)
+        val hang = dangle.value.coerceIn(0f, 1f)
+        petting.step(if (time < petUntil) 1f else 0f, dt)
+        val cosy = petting.value.coerceIn(0f, 1f)
+        nestle.step(if (time < petUntil) petSide else 0f, dt)
+        love.step(if (time < petUntil && time - petFrom > 0.5f) 1f else 0f, dt)
+
+        if (squashed > 0.001f) {
+            // ほっぺまでつぶれて、目をぎゅっと閉じる
+            now[Ch.EYE] = mix(now[Ch.EYE], 0f, squashed)
+            if (!asleep) now[Ch.SMILE] = mix(now[Ch.SMILE], 1f, squashed)
+            now[Ch.MOUTH_WIDTH] += 0.16f * squashed
+            now[Ch.ARM_LEFT] += 30f * squashed * (1f - now[Ch.HOLD].coerceIn(0f, 1f))
+            now[Ch.ARM_RIGHT] += 30f * squashed * (1f - now[Ch.HOLD].coerceIn(0f, 1f))
+        }
+        if (hang > 0.001f) {
+            // 手足をばたばたさせる。じっと持たれていると、だんだん落ち着く
+            kick = max(0f, kick - dt * 0.45f)
+            val busy = if (asleep) 0f else (0.25f + 0.75f * kick) * hang
+            val flap = sin(time * 27f)
+            now[Ch.STRETCH] += 0.055f * hang
+            if (!asleep) {
+                now[Ch.ARM_LEFT] = mix(now[Ch.ARM_LEFT], 26f, hang) + flap * 34f * busy
+                now[Ch.ARM_RIGHT] = mix(now[Ch.ARM_RIGHT], 26f, hang) - flap * 34f * busy
+                now[Ch.EYE_SCALE] += 0.08f * hang
+                now[Ch.MOUTH] = mix(now[Ch.MOUTH], 0.35f + 0.5f * kick, hang)
+            }
+        }
+        if (cosy > 0.001f) {
+            now[Ch.EYE] = mix(now[Ch.EYE], 0f, cosy)
+            now[Ch.SMILE] = mix(now[Ch.SMILE], if (asleep) 0.5f else 1f, cosy)
+            now[Ch.MOUTH] = mix(now[Ch.MOUTH], if (asleep) 0.12f else 0.3f, cosy)
+            now[Ch.MOUTH_SMILE] = mix(now[Ch.MOUTH_SMILE], 1f, cosy)
+            now[Ch.LEAN] += nestle.value * 0.17f
+            now[Ch.TURN] += nestle.value * 0.16f
+            now[Ch.STRETCH] += (0.02f * sin(time * 7f) - 0.03f) * cosy
+            now[Ch.TIP] -= nestle.value * 0.35f
+        }
+        swing.step(if (held) (x.velocity * 0.055f).coerceIn(-26f, 26f) else 0f, dt)
+    }
+
+    /** 持ち物を出し入れする */
+    private fun stepProp(dt: Float) {
+        val daily = habit?.takeIf { habitOn }?.let(Habits::of)
+        val wanted = daily?.prop ?: TomoshibiProp.NONE
+        if (prop != wanted && propSize.value < 0.04f) {
+            prop = wanted
+            propSize.value = 0f
+            propSize.velocity = 0f
+        }
+        // 手を前に出してから、持ち物が出てくる
+        propGoal = if (prop == wanted && prop != TomoshibiProp.NONE && now[Ch.HOLD] > 0.6f) 1f else 0f
+        propSize.step(propGoal, dt)
+        if (daily != null) propPhase = daily.phase?.at(habitTime) ?: 0f
+    }
+
+    /** いる場所：運ばれる・落ちる・転がる・歩いて戻る */
+    private fun stepPlace(dt: Float) {
+        val travel = act?.travel
+        when {
+            held -> {
+                x.step(dragX, dt)
+                height.step(dragH, dt)
+                if (height.value < 0f) {
+                    height.value = 0f
+                    height.velocity = max(0f, height.velocity)
+                }
+            }
+            falling -> {
+                height.velocity -= GRAVITY * dt
+                height.value += height.velocity * dt
+                x.value += x.velocity * dt
+                if (x.value < -roomLeft || x.value > roomRight) {
+                    x.value = x.value.coerceIn(-roomLeft, roomRight)
+                    x.velocity *= -0.4f
+                }
+                if (height.value <= 0f) land()
+            }
+            travel != null -> {
+                x.value = mix(rollFrom, rollTo, travel.at(actTime))
+                x.velocity = 0f
+            }
+            else -> {
+                // 離したあとの勢いは、すぐに止まる
+                x.velocity *= 1f - 9f * dt
+                x.value += (x.velocity + auto.value * WALK_SPEED) * dt
+            }
+        }
+        val free = !held && !falling && travel == null && !pressed && time > petUntil && time > goAt && act == null
+        if (roam <= 0f || habit != null || asleep) goal = 0f
+        val far = goal - x.value
+        auto.step(if (free && abs(far) > 0.4f) (far * 0.06f).coerceIn(-1f, 1f) else 0f, dt)
+        if (coming > 0f) {
+            coming = max(0f, coming - dt / ARRIVE_SECONDS)
+            if (coming == 0f) play(Acts.HOP)
+        }
+    }
+
+    private fun land() {
+        height.value = 0f
+        landings++
+        firstLanding = !bounced
+        val hit = -height.velocity
+        if (!bounced && hit > 230f) {
+            bounced = true
+            height.velocity = min(hit * 0.3f, 170f)
+            x.velocity *= 0.5f
+            return
+        }
+        height.velocity = 0f
+        x.velocity *= 0.4f
+        switch { falling = false }
+        play(if (asleep) Acts.DROWSY else TouchActs.LAND)
+        goBackAfter(if (asleep) Acts.DROWSY.seconds else TouchActs.LAND.seconds + 0.3f)
     }
 
     private fun compose(): TomoshibiPose {
         val stepWave = sin(steps * PI.toFloat())
-        val pace = abs(stride.value).coerceAtMost(1f)
         val eye = (now[Ch.EYE] * blink).coerceIn(0f, 1.15f)
         val inhale = sin(breathPhase - 0.5f)
+        val hold = now[Ch.HOLD].coerceIn(0f, 1f)
+        val lowest = mix(-85f, -178f, hold)
+        val flail = if (asleep) 0f else sin(time * 23f) * 7f * dangle.value.coerceIn(0f, 1f) * (0.25f + 0.75f * kick)
         return poseOf(now, level).copy(
             lift = lift,
             stretch = now[Ch.STRETCH].coerceIn(0.6f, 1.35f),
-            tilt = stepWave * 3f * pace,
+            tilt = stepWave * 3f * pace + swing.value,
             breath = 0.014f * inhale,
             tip = bend(tip.value),
             reach = reach.value.coerceIn(-0.5f, 0.7f),
@@ -605,16 +1071,29 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
             eyeLeft = eye,
             eyeRight = eye,
             eyeSmile = now[Ch.SMILE].coerceIn(-1f, 1f),
+            lookX = now[Ch.LOOK_X].coerceIn(-1.2f, 1.2f),
+            lookY = now[Ch.LOOK_Y].coerceIn(-1.2f, 1.2f),
             mouthOpen = max(now[Ch.MOUTH] * (1f - 0.75f * talkingWeight()), talking * 0.75f).coerceIn(0f, 1.05f),
-            armLeft = armLeft.value.coerceIn(-85f, 66f),
-            armRight = armRight.value.coerceIn(-85f, 66f),
-            footLeft = max(0f, stepWave) * 8f * pace,
-            footRight = max(0f, -stepWave) * 8f * pace,
+            armLeft = armLeft.value.coerceIn(lowest, 66f),
+            armRight = armRight.value.coerceIn(lowest, 66f),
+            footLeft = max(0f, stepWave) * 8f * pace + flail,
+            footRight = max(0f, -stepWave) * 8f * pace - flail,
             orbit = time / 9f % 1f,
             glow = 0.5f + 0.5f * noise(flicker, 11f),
             sparkle = now[Ch.SPARKLE].coerceIn(0f, 1f),
             snooze = now[Ch.SNOOZE].coerceIn(0f, 1f),
             snoozePhase = time / 2.8f % 1f,
+            shift = x.value,
+            far = smooth(coming),
+            hold = hold,
+            sit = now[Ch.SIT].coerceIn(0f, 1f),
+            prop = prop,
+            propScale = propSize.value.coerceIn(0f, 1.2f),
+            propPhase = propPhase,
+            love = love.value.coerceIn(0f, 1f),
+            burst = now[Ch.BURST].coerceIn(0f, 1f),
+            burstSide = mirror,
+            radiance = bright.value.coerceIn(0f, 1f),
         )
     }
 
@@ -625,8 +1104,20 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         const val STEP = 1f / 240f
         const val BLINK_SECONDS = 0.24f
         const val STEPS_PER_SECOND = 2.6f
+        const val RUN_STEPS_PER_SECOND = 4.6f
         const val IMPACT = 0.023f
-        val MIRRORED = intArrayOf(Ch.LEAN, Ch.TURN, Ch.LOOK_X)
+        const val GRAVITY = 1300f
+        const val WALK_SPEED = 48f
+        const val ROLL_DISTANCE = 130f
+        const val ARRIVE_SECONDS = 1.3f
+        val MIRRORED = intArrayOf(Ch.LEAN, Ch.TURN, Ch.LOOK_X, Ch.ROLL)
+
+        /** 範囲の外へ引っ張ると、だんだん重くなる */
+        fun within(value: Float, from: Float, to: Float): Float = when {
+            value < from -> from - (from - value) * 14f / (from - value + 28f)
+            value > to -> to + (value - to) * 14f / (value - to + 28f)
+            else -> value
+        }.let { if (from == 0f) max(0f, it) else it }
 
         /** 周期のそろわない波を重ねた、くり返しの目立たないゆらぎ（およそ -1..1） */
         fun noise(t: Float, offset: Float): Float =

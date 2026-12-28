@@ -37,6 +37,9 @@ internal class SplineLoop(val size: Int) {
     }
 }
 
+/** ともしびの持ち物。手の位置に合わせて描く */
+enum class TomoshibiProp { NONE, BOOK, DESK, MUG }
+
 /**
  * ともしびの1コマ分の姿勢。アニメーションの値はすべてここに集め、描画は純粋な関数で行う
  * （画面・ウィジェット・画像保存で同じ絵を使うため）。止まった絵は [still] で作る。
@@ -90,6 +93,27 @@ data class TomoshibiPose(
     /** 寝息の「z」の濃さと周期 */
     val snooze: Float = 0f,
     val snoozePhase: Float = 0.25f,
+    /** いつもの場所からの横のずれ（右が正）。影も一緒に動く */
+    val shift: Float = 0f,
+    /** 転がったときの回転（度、右へ転がると正）。おなかの真ん中を軸に回る */
+    val roll: Float = 0f,
+    /** 遠さ（0=いつもの場所、1=奥にいて小さい） */
+    val far: Float = 0f,
+    /** 腕を体の前に回している度合い（物を持つとき。0=体の横） */
+    val hold: Float = 0f,
+    /** 座って足を前に出している度合い */
+    val sit: Float = 0f,
+    /** 持ち物・その大きさ（0=持っていない）・持ち物の動き（ページをめくる、書き進める。0..1） */
+    val prop: TomoshibiProp = TomoshibiProp.NONE,
+    val propScale: Float = 0f,
+    val propPhase: Float = 0f,
+    /** うれしくてハートが出る度合い */
+    val love: Float = 0f,
+    /** ハイタッチの星が広がる進み具合（0=なし）と、手の側（-1=左、1=右） */
+    val burst: Float = 0f,
+    val burstSide: Float = 1f,
+    /** 今日のがんばりで増える炎の輝き（0=ふつう） */
+    val radiance: Float = 0f,
 ) {
     companion object {
         const val REST_ARM = -50f
@@ -109,6 +133,10 @@ internal class TomoshibiRig {
     var py = 0f
         private set
 
+    /** 手の先の位置（持ち物を添える場所） */
+    val handLeft = FloatArray(2)
+    val handRight = FloatArray(2)
+
     /** 顔の向きによる横のつぶれ（1=正面、0=横や後ろで見えない） */
     var facing = 1f
         private set
@@ -116,11 +144,13 @@ internal class TomoshibiRig {
     private var pose = TomoshibiPose()
     private var width = 1f
     private var cosTurn = 1f
+    private var tuck = 0f
 
     fun solve(pose: TomoshibiPose) {
         this.pose = pose
         width = 1f / sqrt(pose.stretch.coerceAtLeast(0.3f))
         cosTurn = cos(pose.turn)
+        tuck = (1f - cos(pose.roll * PI.toFloat() / 180f)) / 2
         for (i in 0 until body.size) {
             place(BODY[2 * i], BODY[2 * i + 1])
             body.x[i] = px
@@ -131,14 +161,16 @@ internal class TomoshibiRig {
             core.x[i] = px
             core.y[i] = py
         }
-        solveArm(armLeft, -1f, pose.armLeft)
-        solveArm(armRight, 1f, pose.armRight)
+        solveArm(armLeft, -1f, pose.armLeft, handLeft)
+        solveArm(armRight, 1f, pose.armRight, handRight)
     }
 
     /** 体の上の点を、いまの姿勢の位置に動かす。なめらかな式だけを使うので、曲線のつながりは保たれる */
     fun place(x0: Float, h0: Float) {
         var x = x0
         var h = h0
+        // 転がるあいだは、炎を丸めて玉になる
+        if (h0 > TONGUE_H) h -= (h0 - TONGUE_H) * 0.6f * tuck
         // 炎の先（右の大きな炎と、左の小さな炎）。先へ行くほど少しずつ強く曲がる
         val right = smooth((x0 + 26f) / 14f)
         if (h0 > TONGUE_H && right > 0f) {
@@ -178,12 +210,12 @@ internal class TomoshibiRig {
         place(HEAD_RADIUS * sin(turned.coerceIn(-limit, limit)), h0)
     }
 
-    /** 丸い手。根もとは体の後ろに隠れ、先がすこし上へ反る */
-    private fun solveArm(loop: SplineLoop, side: Float, degrees: Float) {
+    /** 丸い手。根もとは体の後ろに隠れ、先がすこし上へ反る（体の前に回したときは、ひじが外へ丸く張る） */
+    private fun solveArm(loop: SplineLoop, side: Float, degrees: Float, hand: FloatArray) {
         // 上げるほど肩も外へ持ち上がり、腕が体の後ろに隠れない
         val raise = smooth(degrees / 60f)
-        val length = 1f + 0.18f * raise
-        place(side * (62f + 5f * raise) * (0.35f + 0.65f * cosTurn * cosTurn), 50f + 12f * raise)
+        val length = 1f + 0.18f * raise + 0.12f * pose.hold
+        place(side * (62f + 5f * raise - 6f * pose.hold) * (0.35f + 0.65f * cosTurn * cosTurn), 50f + 12f * raise)
         val a = degrees * PI.toFloat() / 180f
         val ax = side * cos(a)
         val ay = sin(a)
@@ -196,6 +228,9 @@ internal class TomoshibiRig {
             loop.x[i] = px + ax * u + nx * v
             loop.y[i] = py + ay * u + ny * v
         }
+        val tip = 30f * length
+        hand[0] = px + ax * tip + nx * 0.006f * tip * tip
+        hand[1] = py + ay * tip + ny * 0.006f * tip * tip
     }
 
     internal companion object {

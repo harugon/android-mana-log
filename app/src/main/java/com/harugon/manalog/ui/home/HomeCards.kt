@@ -62,7 +62,6 @@ import com.harugon.manalog.domain.logic.StudyWeek
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerPhase
 import com.harugon.manalog.domain.model.DayStats
-import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.AnimatedCount
 import com.harugon.manalog.ui.common.AppIcon
@@ -77,7 +76,6 @@ import com.harugon.manalog.ui.common.rememberNow
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.groups.GoalProgressRow
 import com.harugon.manalog.ui.groups.GroupDot
-import com.harugon.manalog.ui.mascot.Tomoshibi
 import com.harugon.manalog.ui.theme.LocalStatusColors
 import com.harugon.manalog.ui.theme.heroBrush
 import java.time.LocalDate
@@ -86,11 +84,11 @@ import java.time.LocalDate
 internal val QUICK_START_MINUTES = listOf(5, 10, 25)
 
 /**
- * ホームの主役。「今日の学習」（進捗リング・時間・目標）と「連続達成」をひとつにまとめ、
+ * ともしびのすぐ下の「今日の学習」（進捗リング・時間・目標）と「連続達成」をひとつにまとめ、
  * 開いてすぐに今日の状況がわかるようにする。タップで今日の内訳へ。
  */
 @Composable
-internal fun TodayHeroCard(s: StatsBundle, mood: MascotMood, celebrateKey: Int, onOpenDetail: () -> Unit) {
+internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
     val today = s.today
     val scheme = MaterialTheme.colorScheme
     val progress = if (today.achieved) 1f else (today.totalSeconds.toFloat() / today.progressGoalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -110,39 +108,30 @@ internal fun TodayHeroCard(s: StatsBundle, mood: MascotMood, celebrateKey: Int, 
             .clip(shape)
             .background(heroBrush())
             .clickable(onClickLabel = "今日の内訳を表示", onClick = onOpenDetail)
-            .padding(20.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("今日の学習", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
             Text("内訳", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clearAndSetSemantics { contentDescription = desc }) {
             ProgressRing(
                 progress = progress,
                 color = if (today.achieved) LocalStatusColors.current.achieved else LocalStatusColors.current.flame,
                 trackColor = scheme.surfaceContainerLowest.copy(alpha = 0.7f),
-                strokeWidth = 12.dp,
-                modifier = Modifier.size(144.dp),
+                strokeWidth = 10.dp,
+                modifier = Modifier.size(100.dp),
             ) {
-                // 開いていちばんに目が合う場所に、ともしびを置く
-                Tomoshibi(
-                    mood = mood,
-                    celebrateKey = celebrateKey,
-                    size = 108.dp,
-                    level = s.growth.level.level,
-                    animate = s.snapshot.settings.growth.animation,
-                )
+                // 進み具合の輝きは、上にいるともしびの炎にも表れる
+                Text("${(shownProgress.coerceIn(0f, 1f) * 100).toInt()}%", style = MaterialTheme.typography.titleLargeEmphasized)
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(Format.duration(today.totalSeconds), style = MaterialTheme.typography.displaySmallEmphasized)
                 Text(goalLabel, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                if (!today.achieved) {
-                    Text("${(shownProgress.coerceIn(0f, 1f) * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 if (today.achieved) {
                     Row(
                         Modifier.clip(CircleShape).background(scheme.primary).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -166,11 +155,11 @@ internal fun TodayHeroCard(s: StatsBundle, mood: MascotMood, celebrateKey: Int, 
             Text("今日は一部の時間を計測できていません（未計測）。", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
         if (today.apps.isNotEmpty() || today.manualSeconds > 0) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             today.apps.take(3).forEach { a -> BreakdownLine(s.appName(a.packageName), a.seconds) }
             if (today.manualSeconds > 0) BreakdownLine("手動記録・タイマー", today.manualSeconds)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         StreakStrip(s)
     }
 }

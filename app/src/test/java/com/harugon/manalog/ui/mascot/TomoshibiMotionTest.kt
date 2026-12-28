@@ -1,5 +1,6 @@
 package com.harugon.manalog.ui.mascot
 
+import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,12 +39,52 @@ class TomoshibiMotionTest {
         }
     }
 
+    /** すべての過ごし方の途中で、なでる・つぶす・持ち上げる・落とす・転がす・ハイタッチ・駆け寄るを混ぜて動かす */
+    private fun touch(seconds: Float = 24f, check: (String, Float, TomoshibiPose) -> Unit) {
+        val cases = MascotHabit.entries.map { MascotMood.IDLE to it } + (MascotMood.IDLE to null) + (MascotMood.CELEBRATE to MascotHabit.OFFER) + (MascotMood.SLEEPY to MascotHabit.READ)
+        cases.forEachIndexed { index, (mood, habit) ->
+            val motion = TomoshibiMotion(mood, seed = 40 + index)
+            motion.habit = habit
+            var t = 0f
+            var i = 0
+            while (t < seconds) {
+                when (i) {
+                    120 -> motion.press()
+                    160 -> motion.unpress()
+                    in 200..260 -> motion.pet(if (i % 40 < 20) 1f else -1f)
+                    300 -> motion.press()
+                    330 -> motion.grab(10f, 70f)
+                    in 331..400 -> motion.drag(10f + 90f * kotlin.math.sin(i * 0.2f), 70f + (i - 330) * 2f)
+                    401 -> motion.drop()
+                    415 -> motion.grab(0f, 40f) // 落ちている途中でつかむ
+                    430 -> motion.drop()
+                    620 -> motion.flick(1f)
+                    650 -> motion.highFive(-1f)
+                    760 -> motion.flick(-1f)
+                    900 -> motion.watch(1f, 0.8f)
+                    960 -> motion.watch(-1f, -1f)
+                    1000 -> motion.unwatch()
+                    1010 -> motion.habit = MascotHabit.TEA
+                    1100 -> motion.habit = habit
+                    1160 -> motion.arrive()
+                    1270 -> motion.play(TouchActs.WAKE)
+                }
+                motion.advance(frame)
+                check("$mood/$habit", t, motion.pose)
+                t += frame
+                i++
+            }
+            assertEquals("元の場所へ戻ること（$mood/$habit）", 0f, motion.pose.shift, 1f)
+            assertEquals(0f, motion.pose.lift, 14f)
+        }
+    }
+
     @Test
     fun outlineKeepsCurvatureContinuousInEveryPose() {
         val rig = TomoshibiRig()
         val a = FloatArray(8)
         val b = FloatArray(8)
-        play { mood, t, pose ->
+        val check = { mood: Any, t: Float, pose: TomoshibiPose ->
             rig.solve(pose)
             for (loop in listOf(rig.body, rig.core, rig.armLeft, rig.armRight)) {
                 for (i in 0 until loop.size) {
@@ -59,6 +100,8 @@ class TomoshibiMotionTest {
                 }
             }
         }
+        play(check = check)
+        touch(check = check)
     }
 
     @Test
@@ -68,7 +111,7 @@ class TomoshibiMotionTest {
         val per = 5
         val x = FloatArray(rig.body.size * per)
         val y = FloatArray(rig.body.size * per)
-        play { mood, t, pose ->
+        val check = { mood: Any, t: Float, pose: TomoshibiPose ->
             rig.solve(pose)
             for (i in 0 until rig.body.size) {
                 rig.body.cubic(i, c)
@@ -81,6 +124,8 @@ class TomoshibiMotionTest {
             }
             assertFalse("$mood t=$t で輪郭が交わっている: $pose", crosses(x, y))
         }
+        play(check = check)
+        touch(check = check)
     }
 
     private fun crosses(x: FloatArray, y: FloatArray): Boolean {
@@ -194,6 +239,156 @@ class TomoshibiMotionTest {
         assertEquals(before.mouthOpen, motion.pose.mouthOpen, 0.08f)
         repeat(90) { motion.advance(frame) }
         assertEquals(TomoshibiPose.still(MascotMood.CHEER).mouthOpen, motion.pose.mouthOpen, 0.05f)
+    }
+
+    @Test
+    fun touchedMotionNeverJumps() {
+        val rig = TomoshibiRig()
+        var lastCase = ""
+        var last: FloatArray? = null
+        touch { case, t, pose ->
+            rig.solve(pose)
+            val now = rig.body.x.map { it + pose.shift }.toFloatArray() + rig.body.y.map { it + pose.lift }.toFloatArray()
+            last?.takeIf { case == lastCase }?.let { before ->
+                val n = rig.body.size
+                // 指で運ばれているあいだは、指の速さで動く
+                for (i in 0 until n) {
+                    val d = hypot(now[i] - before[i], now[i + n] - before[i + n])
+                    assertTrue("$case t=$t 点$i が1コマで $d 動いた", d < 34f)
+                }
+            }
+            last = now
+            lastCase = case
+        }
+    }
+
+    @Test
+    fun habitBringsOutAPropAndPutsItAwayWhenLifted() {
+        for (habit in listOf(MascotHabit.READ, MascotHabit.WRITE, MascotHabit.TEA)) {
+            val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true }
+            motion.habit = habit
+            repeat(120) { motion.advance(frame) }
+            assertEquals(Habits.of(habit).prop, motion.pose.prop)
+            assertEquals(1f, motion.pose.propScale, 0.05f)
+            assertTrue("手を前に回すこと", motion.pose.hold > 0.95f && motion.pose.armLeft < -100f)
+            motion.grab(0f, 60f)
+            motion.drag(0f, 120f)
+            repeat(60) { motion.advance(frame) }
+            assertEquals("片づけること", 0f, motion.pose.propScale, 0.05f)
+            assertEquals("持ち上がること", 60f, motion.pose.lift, 3f)
+            val before = motion.landings
+            motion.drop()
+            var bounced = false
+            repeat(90) {
+                motion.advance(frame)
+                if (motion.landings == before + 1 && motion.pose.lift > 2f) bounced = true
+            }
+            assertEquals("弾んで、2回地面につくこと", before + 2, motion.landings)
+            assertTrue(bounced)
+            repeat(60 * 4) { motion.advance(frame) }
+            assertEquals("続きを始めること", 1f, motion.pose.propScale, 0.05f)
+        }
+    }
+
+    @Test
+    fun wakingStartsAsleepFromTheFirstFrame() {
+        val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true }
+        motion.wake()
+        motion.advance(0.001f)
+        assertTrue("眠っている姿から始まること", motion.pose.eyeLeft < 0.05f && motion.pose.snooze > 0.9f && motion.pose.stretch < 0.96f)
+        var arms = -90f
+        repeat(60 * 6) {
+            motion.advance(frame)
+            arms = max(arms, motion.pose.armLeft)
+        }
+        assertTrue("のびをすること", arms > 40f)
+        assertEquals("目が覚めること", 0f, motion.pose.snooze, 0.01f)
+    }
+
+    @Test
+    fun leapLeavesTheGroundWhileMoving() {
+        for (side in listOf(-1f, 1f)) {
+            val motion = TomoshibiMotion(MascotMood.IDLE, seed = 3).apply { calm = true }
+            motion.advance(frame)
+            motion.leap(side)
+            var t = 0f
+            var top = 0f
+            while (t < 2f) {
+                motion.advance(frame)
+                t += frame
+                top = max(top, motion.pose.lift)
+                if (t > TouchActs.LEAP_AT + 0.05f && t < TouchActs.LEAP_AT + TouchActs.LEAP_FLIGHT - 0.05f) {
+                    assertTrue("移動しているあいだは浮いていること（t=$t）", motion.pose.lift > 2f)
+                }
+            }
+            assertTrue("高く跳ぶこと", top > 50f)
+            assertEquals("着地していること", 0f, motion.pose.lift, 0.5f)
+        }
+    }
+
+    @Test
+    fun rollingTurnsOnceAndWalksBack() {
+        for (side in listOf(-1f, 1f)) {
+            val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true; roomLeft = 200f; roomRight = 200f }
+            motion.flick(side)
+            var farthest = 0f
+            var upsideDown = false
+            repeat(80) {
+                motion.advance(frame)
+                farthest = max(farthest, motion.pose.shift * side)
+                if (kotlin.math.cos(motion.pose.roll * kotlin.math.PI / 180) < -0.9) upsideDown = true
+            }
+            assertTrue("転がって進むこと: $farthest", farthest > 100f)
+            assertTrue("さかさまになること", upsideDown)
+            assertEquals("起き上がること", 1.0, kotlin.math.cos(motion.pose.roll * kotlin.math.PI / 180), 0.01)
+            repeat(60 * 8) { motion.advance(frame) }
+            assertEquals("戻ってくること", 0f, motion.pose.shift, 1f)
+        }
+    }
+
+    @Test
+    fun pettingClosesEyesAndBringsHearts() {
+        val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true }
+        repeat(90) {
+            motion.pet(1f)
+            motion.advance(frame)
+        }
+        assertTrue("目を閉じること", motion.pose.eyeLeft < 0.05f && motion.pose.eyeSmile > 0.95f)
+        assertTrue("手のほうへ寄ること", motion.pose.lean > 0.05f)
+        assertTrue("ハートが出ること", motion.pose.love > 0.8f)
+        repeat(60 * 3) { motion.advance(frame) }
+        assertEquals("落ち着くこと", 0f, motion.pose.love, 0.02f)
+    }
+
+    @Test
+    fun looksTowardTheFinger() {
+        val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1)
+        motion.habit = MascotHabit.READ
+        repeat(60) { motion.advance(frame) }
+        motion.watch(1f, 1f)
+        repeat(60) { motion.advance(frame) }
+        assertTrue("右上を見ること", motion.pose.lookX > 0.8f && motion.pose.lookY > 0.8f && motion.pose.turn > 0.2f)
+        motion.watch(-1f, 0f)
+        repeat(60) { motion.advance(frame) }
+        assertTrue("左を見ること", motion.pose.lookX < -0.8f && motion.pose.turn < -0.2f)
+        // 集中しているときは、気を取られない
+        motion.calm = true
+        repeat(90) { motion.advance(frame) }
+        assertTrue(abs(motion.pose.turn) < 0.05f)
+    }
+
+    @Test
+    fun sleepingOneIsNotWokenByTouch() {
+        val motion = TomoshibiMotion(MascotMood.SLEEPY, seed = 1)
+        val touches = listOf<(TomoshibiMotion) -> Unit>(
+            { it.press() }, { it.unpress() }, { it.flick(1f) }, { it.highFive(1f) }, { it.grab(0f, 50f); it.drag(0f, 90f) }, { it.drop() },
+            { it.pet(1f) }, { it.arrive() }, { it.wake() }, { it.watch(1f, 1f) },
+        )
+        repeat(60 * 30) {
+            if (it % 90 == 0) touches[it / 90 % touches.size](motion)
+            motion.advance(frame)
+            assertTrue("目を見開かないこと", motion.pose.eyeLeft < 0.6f)
+        }
     }
 
     @Test

@@ -27,6 +27,7 @@ import com.harugon.manalog.ManaLogApp
 import com.harugon.manalog.data.local.UsageSessionEntity
 import com.harugon.manalog.domain.logic.GrowthCalculator
 import com.harugon.manalog.domain.logic.GrowthTable
+import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.TimeInterval
 import com.harugon.manalog.domain.model.GrowthReward
@@ -36,6 +37,7 @@ import com.harugon.manalog.ui.forest.Season
 import com.harugon.manalog.ui.forest.TimeOfDay
 import com.harugon.manalog.ui.forest.drawItemIcon
 import com.harugon.manalog.ui.mascot.TomoshibiMotion
+import com.harugon.manalog.ui.mascot.TouchActs
 import com.harugon.manalog.ui.mascot.drawTomoshibi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -100,6 +102,43 @@ class GrowthScreenshotTest {
             Triple(MascotMood.CELEBRATE, 0.11f) { it.celebrate() },
             Triple(MascotMood.IDLE, 0.09f) { it.walk = 1f },
         )
+        motionSheet("53_tomoshibi_motion", step, columns, rows)
+    }
+
+    /** 過ごし方（本・ノート・お茶・うとうと・ハイタッチ待ち）と、さわられたときのコマ送り */
+    @Test
+    fun habitAndTouchSheets() {
+        fun living(habit: MascotHabit): (TomoshibiMotion) -> Unit = { it.habit = habit }
+        motionSheet(
+            "54_tomoshibi_habits", 200, 9,
+            listOf(
+                Triple(MascotMood.IDLE, 1.2f, living(MascotHabit.READ)),
+                Triple(MascotMood.IDLE, 1.0f, living(MascotHabit.WRITE)),
+                Triple(MascotMood.IDLE, 0.9f, living(MascotHabit.TEA)),
+                Triple(MascotMood.IDLE, 0.85f, living(MascotHabit.DOZE)),
+                Triple(MascotMood.IDLE, 0.2f, living(MascotHabit.OFFER)),
+                Triple(MascotMood.IDLE, 0.5f) { it.wake() },
+            ),
+        )
+        motionSheet(
+            "55_tomoshibi_touch", 200, 9,
+            listOf(
+                Triple(MascotMood.IDLE, 0.3f) { m -> repeat(4) { m.pet(1f); m.advance(0.1f) } },
+                Triple(MascotMood.IDLE, 0.05f) { it.press() },
+                Triple(MascotMood.IDLE, 0.09f) { it.grab(0f, 80f); it.drag(30f, 130f) },
+                Triple(MascotMood.IDLE, 0.09f) { m -> m.grab(0f, 80f); m.drag(30f, 140f); repeat(6) { m.advance(0.1f) }; m.drop() },
+                Triple(MascotMood.IDLE, 0.13f) { it.flick(1f) },
+                Triple(MascotMood.IDLE, 0.09f) { it.highFive(1f) },
+                Triple(MascotMood.IDLE, 0.14f) { it.play(TouchActs.TICKLE_BELLY) },
+                Triple(MascotMood.IDLE, 0.16f) { it.arrive() },
+                Triple(MascotMood.IDLE, 0.2f) { it.calm = false; it.radiance = 1f; it.watch(1f, 1f) },
+            ),
+            // 描画範囲の外へ出る動きが見えるように、小さめに描く
+            margin = 0.17f,
+        )
+    }
+
+    private fun motionSheet(name: String, step: Int, columns: Int, rows: List<Triple<MascotMood, Float, (TomoshibiMotion) -> Unit>>, margin: Float = 0f) {
         val motions = Bitmap.createBitmap(step * columns, (step + 40) * rows.size, Bitmap.Config.ARGB_8888)
         val motionCanvas = androidx.compose.ui.graphics.Canvas(motions.asImageBitmap())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, motionCanvas, Size(motions.width.toFloat(), motions.height.toFloat())) {
@@ -109,15 +148,20 @@ class GrowthScreenshotTest {
                 repeat(60) { motion.advance(1f / 60f) }
                 start(motion)
                 repeat(columns) { col ->
-                    val left = (col * step).toFloat()
-                    val top = (row * (step + 40) + 40).toFloat()
-                    inset(left, top, size.width - left - step, size.height - top - step) { drawTomoshibi(motion.pose) }
-                    motion.advance(interval / 2)
-                    motion.advance(interval / 2)
+                    val left = (col + margin) * step
+                    val top = (row * (step + 40) + 40).toFloat() + 2 * margin * step
+                    val side = step * (1 - 2 * margin)
+                    inset(left, top, size.width - left - side, size.height - top - side) { drawTomoshibi(motion.pose) }
+                    // 1回に進められるのは0.1秒まで
+                    var rest = interval
+                    while (rest > 0f) {
+                        motion.advance(rest.coerceAtMost(0.05f))
+                        rest -= 0.05f
+                    }
                 }
             }
         }
-        save(motions, "53_tomoshibi_motion")
+        save(motions, name)
     }
 
     @Test

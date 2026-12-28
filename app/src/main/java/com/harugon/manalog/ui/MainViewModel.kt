@@ -166,6 +166,18 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun markCelebrated(date: String) = viewModelScope.launch { settingsRepository.setCelebrated(date) }
 
+    /** ホームでともしびに会った（次に開いたときの登場のしかたを決める） */
+    fun markHomeVisited() {
+        val now = System.currentTimeMillis()
+        homeVisitedAt = now
+        viewModelScope.launch { settingsRepository.setHomeVisited(now) }
+    }
+
+    /** アプリを開いてから最後に会った時刻（保存した値が画面に届くのを待たずに使う） */
+    private var homeVisitedAt: Long? = null
+
+    fun lastHomeVisit(s: StatsBundle): Long? = homeVisitedAt ?: s.snapshot.settings.homeVisitedAt
+
     /** 画面表示中に Gemini Nano で当日のひとことを作る（推論は前面のときだけ許可されるため） */
     fun refreshCheer(force: Boolean = false) = viewModelScope.launch {
         runCatching {

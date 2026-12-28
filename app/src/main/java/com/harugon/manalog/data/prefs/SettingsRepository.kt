@@ -41,6 +41,8 @@ data class AppSettings(
     val cheerLastAttemptAt: Long? = null,
     /** 達成のお祝いアニメーションを再生した日 */
     val celebratedDate: String? = null,
+    /** 最後にホームで、ともしびに会った時刻（しばらくぶりに開いたとき、駆け寄ってくる） */
+    val homeVisitedAt: Long? = null,
     /** 次にアプリが裏に回ったときに切り替えるアイコン（AppIconVariant.name） */
     val pendingIcon: String? = null,
     /** 1日の達成条件（合計 or すべての学習グループ） */
@@ -130,6 +132,7 @@ class SettingsRepository(private val context: Context) {
         val CHEER_MODEL = stringPreferencesKey("cheer_model")
         val CHEER_ATTEMPT = longPreferencesKey("cheer_last_attempt")
         val CELEBRATED = stringPreferencesKey("celebrated_date")
+        val HOME_VISITED = longPreferencesKey("home_visited_at")
         val PENDING_ICON = stringPreferencesKey("pending_icon")
         val ACHIEVEMENT_MODE = stringPreferencesKey("achievement_mode")
 
@@ -209,6 +212,7 @@ class SettingsRepository(private val context: Context) {
             cheerCache = this[Keys.CHEER_DATE]?.let { CheerCache(it, this[Keys.CHEER_PAYLOAD].orEmpty(), this[Keys.CHEER_MODEL]) },
             cheerLastAttemptAt = this[Keys.CHEER_ATTEMPT],
             celebratedDate = this[Keys.CELEBRATED],
+            homeVisitedAt = this[Keys.HOME_VISITED],
             pendingIcon = this[Keys.PENDING_ICON],
             achievementMode = this[Keys.ACHIEVEMENT_MODE]
                 ?.let { runCatching { com.harugon.manalog.domain.model.AchievementMode.valueOf(it) }.getOrNull() }
@@ -316,6 +320,8 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setCelebrated(date: String) = context.dataStore.edit { it[Keys.CELEBRATED] = date }
+
+    suspend fun setHomeVisited(at: Long) = context.dataStore.edit { it[Keys.HOME_VISITED] = at }
 
     // ---- 勉強タイマー ----
 

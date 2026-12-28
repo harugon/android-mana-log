@@ -765,7 +765,7 @@ private fun DrawScope.drawButterfly(c: Offset, s: Float, flap: Float, color: Col
     if (rainbow) drawSparkle(c + Offset(s * 0.7f, -s * 0.6f), s * 0.2f, Color.White)
 }
 
-private fun DrawScope.drawLantern(c: Offset, s: Float, golden: Boolean) {
+internal fun DrawScope.drawLantern(c: Offset, s: Float, golden: Boolean) {
     val post = if (golden) Color(0xFFB8860B) else Color(0xFF5D4A3A)
     drawLine(post, c, c + Offset(0f, -s * 0.55f), strokeWidth = s * 0.07f)
     drawLine(post, c + Offset(-s * 0.15f, 0f), c + Offset(s * 0.15f, 0f), strokeWidth = s * 0.06f, cap = StrokeCap.Round)
@@ -782,7 +782,7 @@ private fun DrawScope.drawLantern(c: Offset, s: Float, golden: Boolean) {
     drawCircle(body, s * 0.04f, c + Offset(0f, -s * 1.0f))
 }
 
-private fun DrawScope.drawLanternGlow(c: Offset, r: Float, strength: Float, color: Color = LanternGlow) {
+internal fun DrawScope.drawLanternGlow(c: Offset, r: Float, strength: Float, color: Color = LanternGlow) {
     drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.55f * strength), color.copy(alpha = 0.15f * strength), Color.Transparent), center = c, radius = r), r, c)
 }
 
