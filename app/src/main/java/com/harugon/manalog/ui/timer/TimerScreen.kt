@@ -84,6 +84,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.StudyTimer
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerCheer
@@ -106,6 +107,7 @@ import com.harugon.manalog.ui.groups.GroupColors
 import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.groups.SubjectChips
 import com.harugon.manalog.ui.mascot.MascotCard
+import com.harugon.manalog.ui.mascot.Tomoshibi
 import com.harugon.manalog.ui.theme.LocalStatusColors
 
 /** 休憩中の色 */
@@ -241,6 +243,13 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
                 },
             )
 
+            TimerCompanion(
+                state = display,
+                idleMode = mode,
+                level = s.growth.level.level,
+                animate = s.snapshot.settings.growth.animation,
+            )
+
             if (display == null) {
                 IdleOptions(mode, prefs.config, onCountdown = { vm.setTimerConfig(prefs.config.copy(countdownMinutes = it)) }, onEdit = { showSettings = true })
             } else if (display.mode != TimerMode.COUNTDOWN || display.segments.size > 1) {
@@ -258,13 +267,6 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
             if (needsAlarm && !system.exactAlarmAllowed) {
                 ExactAlarmHint(onOpen = { context.tryStart(vm.exactAlarmSettingsIntent()) })
             }
-
-            TimerCompanion(
-                state = display,
-                idleMode = mode,
-                level = s.growth.level.level,
-                animate = s.snapshot.settings.growth.animation,
-            )
 
             TodaySubjects(s, pendingMillis = display?.focusMillis(now) ?: 0L, pendingGroupId = display?.groupId)
             Spacer(Modifier.height(24.dp))
@@ -291,6 +293,8 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
             now = now,
             groups = groups,
             canContinue = !display.completed,
+            level = s.growth.level.level,
+            animate = s.snapshot.settings.growth.animation,
             onRecord = { memo, gid ->
                 haptics.confirm()
                 finishing = false
@@ -650,7 +654,7 @@ private fun TimerCompanion(state: StudyTimerState?, idleMode: TimerMode, level: 
         onTap = { taps++ },
         level = level,
         animate = animate,
-        size = 64.dp,
+        size = 104.dp,
         // 集中しているあいだは、息とまばたきだけにして静かに見守る
         calm = scene == TimerCheer.Scene.FOCUS,
     )
@@ -728,6 +732,8 @@ private fun FinishDialog(
     now: Long,
     groups: List<StudyGroup>,
     canContinue: Boolean,
+    level: Int,
+    animate: Boolean,
     onRecord: (memo: String?, groupId: Long?) -> Unit,
     onDiscard: () -> Unit,
     onContinue: () -> Unit,
@@ -742,6 +748,9 @@ private fun FinishDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = {
+            Tomoshibi(if (tooShort) MascotMood.IDLE else MascotMood.CELEBRATE, celebrateKey = if (tooShort) 0 else 1, size = 112.dp, level = level, animate = animate)
+        },
         title = { Text(if (tooShort) "タイマーを終了" else "おつかれさまでした！") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

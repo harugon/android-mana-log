@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.harugon.manalog.haptics.HapticPlayer
+import com.harugon.manalog.haptics.HapticScore
 import kotlinx.coroutines.delay
 
 /** システム設定で「アニメーションを削除」にしている場合は動かさない */
@@ -84,7 +86,7 @@ fun AnimatedCount(
  * 意味のある操作（開始・記録・達成など）にだけ使い、鳴らしすぎない。
  */
 @Stable
-class Haptics(private val feedback: HapticFeedback) {
+class Haptics(private val feedback: HapticFeedback, private val player: HapticPlayer) {
     /** 軽いタップ（キャラクターに触れる・選ぶ） */
     fun tap() = feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
 
@@ -97,14 +99,21 @@ class Haptics(private val feedback: HapticFeedback) {
     /** 一時停止・再開 */
     fun toggle(on: Boolean) = feedback.performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
 
-    /** お祝い（目標達成・連続タップのご褒美） */
-    fun celebrate() = feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+    /**
+     * お祝い（目標達成・連続タップのご褒美）。ともしびが跳んで着地する動きに合わせるので、[celebrateKey の変更][com.harugon.manalog.ui.mascot.Tomoshibi]と同時に呼ぶ。
+     * @param still 動きを止めているときは、短く鳴らす
+     */
+    fun celebrate(still: Boolean = false) = player.play(if (still) HapticScore.SHORT else HapticScore.JUMP)
+
+    /** 演出に合わせた触覚を鳴らす */
+    fun play(score: HapticScore) = player.play(score)
 }
 
 @Composable
 fun rememberHaptics(): Haptics {
     val feedback = LocalHapticFeedback.current
-    return remember(feedback) { Haptics(feedback) }
+    val context = LocalContext.current
+    return remember(feedback, context) { Haptics(feedback, HapticPlayer(context)) }
 }
 
 /** 現在時刻を一定間隔で更新する（active の間だけ。止まったときに1回だけ最新にする） */

@@ -374,20 +374,22 @@ class AppScreenshotTest {
 
     private fun renderWidgets(app: ManaLogApp) {
         val snapshot = runBlocking { app.container.repository.loadSnapshot() }
-        val data = com.harugon.manalog.widget.WidgetData.from(
-            snapshot, com.harugon.manalog.domain.logic.StatsCalculator(snapshot.toStatsInput(System.currentTimeMillis())),
-        )
+        val data = com.harugon.manalog.widget.WidgetData.from(snapshot, System.currentTimeMillis())
         val d = app.resources.displayMetrics.density
         val parent = android.widget.FrameLayout(app)
-        val medium = com.harugon.manalog.widget.WidgetUpdater.medium(app, data).apply(app, parent)
-        val small = com.harugon.manalog.widget.WidgetUpdater.small(app, data).apply(app, parent)
+        val mascot = com.harugon.manalog.widget.WidgetMascot.render(data.level, data.look)
+        val tall = com.harugon.manalog.widget.WidgetUpdater.tall(app, data, mascot).apply(app, parent)
+        val medium = com.harugon.manalog.widget.WidgetUpdater.medium(app, data, mascot).apply(app, parent)
+        val small = com.harugon.manalog.widget.WidgetUpdater.small(app, data, mascot).apply(app, parent)
         val m = drawView(medium, (300 * d).toInt(), (130 * d).toInt())
         val sm = drawView(small, (180 * d).toInt(), (64 * d).toInt())
-        val out = Bitmap.createBitmap(m.width + sm.width + (24 * d).toInt(), m.height, Bitmap.Config.ARGB_8888)
+        val tl = drawView(tall, (160 * d).toInt(), (160 * d).toInt())
+        val out = Bitmap.createBitmap(m.width + sm.width + tl.width + (48 * d).toInt(), tl.height, Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(out)
         c.drawColor(android.graphics.Color.rgb(205, 222, 214))
         c.drawBitmap(m, 0f, 0f, null)
         c.drawBitmap(sm, m.width + 24 * d, 0f, null)
+        c.drawBitmap(tl, m.width + sm.width + 48 * d, 0f, null)
         save(out, "12_widget")
     }
 

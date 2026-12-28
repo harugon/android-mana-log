@@ -58,11 +58,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.model.AchievementMode
 import com.harugon.manalog.domain.model.StudyGroup
+import com.harugon.manalog.domain.logic.ScreenTalk
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.AppIcon
 import com.harugon.manalog.ui.common.ConfirmDialog
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionHeader
+import com.harugon.manalog.ui.mascot.ScreenMascot
 import com.harugon.manalog.ui.settings.GoalPicker
 
 /** 学習グループの色。白いカードの上でも、暗いカードの上でも見分けられる明るさにそろえる */
@@ -112,6 +114,7 @@ fun GroupsScreen(vm: MainViewModel, onBack: () -> Unit, onEdit: (Long?) -> Unit)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            ScreenMascot(ScreenTalk.Place.GROUPS, s, Modifier.padding(horizontal = 16.dp))
             Text(
                 "教科や分野ごとにグループを作り、1日の目標を決められます。例：「英語」＝Duolingo・AnkiDroid で10分、「数学」＝勉強タイマーで30分。グループ内のどのアプリで学習しても合計され、勉強タイマー・手動記録の教科としても使えます。",
                 style = MaterialTheme.typography.bodyMedium,

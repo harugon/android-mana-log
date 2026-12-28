@@ -68,6 +68,7 @@ fun GrowthCard(
             onTap = onTapMascot,
             level = growth.level.level,
             animate = animate,
+            size = 112.dp,
         )
         Spacer(Modifier.height(12.dp))
         val remaining = growth.next?.let { "次のLv.まで あと${Format.duration(growth.secondsToNext)}" } ?: "最大レベル！"

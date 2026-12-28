@@ -1,5 +1,8 @@
 package com.harugon.manalog.domain.logic
 
+import java.time.Instant
+import java.time.ZoneId
+
 /**
  * ともしびウィジェットの表情としぐさ、ひとこと。一日の中で変わるので、ホーム画面で見るたびに少し違う。
  * 時間がたっても、慌てたり悲しんだりはしない（待つか、眠るだけ）。
@@ -25,6 +28,9 @@ data class WidgetLook(
     }
 
     companion object {
+        /** 端末の現地時刻の「時」（森の時間帯と同じ決め方） */
+        fun hourOf(now: Long): Int = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
+
         /** @param hour 端末の現在時刻の「時」 */
         fun of(hour: Int, achieved: Boolean, isRestDay: Boolean, todaySeconds: Long, remainingSeconds: Long): WidgetLook {
             val part = DayPart.of(hour)

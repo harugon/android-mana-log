@@ -1,5 +1,6 @@
 package com.harugon.manalog.domain.logic
 
+import com.harugon.manalog.domain.model.DayStatus
 import com.harugon.manalog.domain.logic.TimerCheer.Scene
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,9 +56,21 @@ class MascotTalkTest {
         // 応援のひとことと同じ基準（数字・絵文字・責める言葉なし）を満たす
         (MascotReactions.allLines() + TimerCheer.Scene.entries.flatMap { scene ->
             TimerMode.entries.flatMap { mode -> (0..5).map { TimerCheer.line(scene, mode, it) } }
-        } + listOf(1, 5, 10, 15, 30, 45, 60, 120, 180).map { GoalAdvice.comment(it) }).distinct().forEach { line ->
+        } + ScreenTalk.Place.entries.flatMap { p -> (0..5).map { ScreenTalk.line(p, it) } } +
+            DayStatus.entries.flatMap { s -> listOf(true, false).flatMap { l -> (0..5).map { ScreenTalk.day(s, l, it) } } } +
+            listOf(1, 5, 10, 15, 30, 45, 60, 120, 180).map { GoalAdvice.comment(it) }).distinct().forEach { line ->
             assertTrue("基準を満たさない文：$line", CheerPrompt.isAcceptable(line))
         }
+    }
+
+    @Test
+    fun dayTalkFollowsTheRecord() {
+        assertEquals(MascotMood.CELEBRATE, ScreenTalk.dayMood(DayStatus.ACHIEVED, learned = true))
+        assertEquals(MascotMood.CHEER, ScreenTalk.dayMood(DayStatus.PARTIAL, learned = true))
+        assertEquals("今日はまだでも誘う", MascotMood.CHEER, ScreenTalk.dayMood(DayStatus.TODAY, learned = false))
+        assertEquals("学習しなかった日は、悲しまずに休む", MascotMood.SLEEPY, ScreenTalk.dayMood(DayStatus.MISSED, learned = false))
+        assertNotEquals(ScreenTalk.day(DayStatus.MISSED, false), ScreenTalk.day(DayStatus.PARTIAL, true))
+        assertNotEquals("タップで変わる", ScreenTalk.day(DayStatus.TODAY, false, 0), ScreenTalk.day(DayStatus.TODAY, false, 1))
     }
 
     // ---- 勉強タイマーの声かけ ----

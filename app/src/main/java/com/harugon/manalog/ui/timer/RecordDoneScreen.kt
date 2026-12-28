@@ -76,6 +76,7 @@ import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.DayBadge
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.WavyProgressBar
+import com.harugon.manalog.haptics.HapticScore
 import com.harugon.manalog.ui.common.rememberHaptics
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.mascot.ConfettiOverlay
@@ -128,14 +129,14 @@ internal fun RecordDoneContent(recap: StudyRecap, animate: Boolean, onClose: () 
     LaunchedEffect(Unit) {
         if (played) return@LaunchedEffect
         played = true
-        haptics.celebrate()
+        haptics.play(if (still) HapticScore.SHORT else HapticScore.RECORD)
         if (!still) clock.animateTo(Beat.END, tween(Beat.END.toInt(), easing = LinearEasing))
     }
     LaunchedEffect(Unit) {
-        // 今日のマスが押される瞬間に、手ごたえを添える
+        // 今日のマスが押される瞬間に、手ごたえを添える。この記録で目標に届いたら、いちばん豪華に
         if (still) return@LaunchedEffect
         snapshotFlow { clock.value >= Beat.STAMP.start + 120f }.first { it }
-        haptics.confirm()
+        haptics.play(if (recap.outcome == StudyRecap.Outcome.GOAL) HapticScore.GOAL else HapticScore.STAMP)
     }
 
     val scroll = rememberScrollState()

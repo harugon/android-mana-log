@@ -62,6 +62,7 @@ import com.harugon.manalog.domain.logic.StudyWeek
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerPhase
 import com.harugon.manalog.domain.model.DayStats
+import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.AnimatedCount
 import com.harugon.manalog.ui.common.AppIcon
@@ -76,6 +77,7 @@ import com.harugon.manalog.ui.common.rememberNow
 import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.groups.GoalProgressRow
 import com.harugon.manalog.ui.groups.GroupDot
+import com.harugon.manalog.ui.mascot.Tomoshibi
 import com.harugon.manalog.ui.theme.LocalStatusColors
 import com.harugon.manalog.ui.theme.heroBrush
 import java.time.LocalDate
@@ -88,7 +90,7 @@ internal val QUICK_START_MINUTES = listOf(5, 10, 25)
  * 開いてすぐに今日の状況がわかるようにする。タップで今日の内訳へ。
  */
 @Composable
-internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
+internal fun TodayHeroCard(s: StatsBundle, mood: MascotMood, celebrateKey: Int, onOpenDetail: () -> Unit) {
     val today = s.today
     val scheme = MaterialTheme.colorScheme
     val progress = if (today.achieved) 1f else (today.totalSeconds.toFloat() / today.progressGoalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -121,18 +123,25 @@ internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
                 progress = progress,
                 color = if (today.achieved) LocalStatusColors.current.achieved else LocalStatusColors.current.flame,
                 trackColor = scheme.surfaceContainerLowest.copy(alpha = 0.7f),
-                strokeWidth = 14.dp,
-                modifier = Modifier.size(128.dp),
+                strokeWidth = 12.dp,
+                modifier = Modifier.size(144.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${(shownProgress.coerceIn(0f, 1f) * 100).toInt()}%", style = MaterialTheme.typography.headlineSmallEmphasized)
-                    Text(if (today.achieved) "達成" else "目標まで", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-                }
+                // 開いていちばんに目が合う場所に、ともしびを置く
+                Tomoshibi(
+                    mood = mood,
+                    celebrateKey = celebrateKey,
+                    size = 108.dp,
+                    level = s.growth.level.level,
+                    animate = s.snapshot.settings.growth.animation,
+                )
             }
-            Spacer(Modifier.width(20.dp))
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(Format.duration(today.totalSeconds), style = MaterialTheme.typography.displaySmallEmphasized)
                 Text(goalLabel, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                if (!today.achieved) {
+                    Text("${(shownProgress.coerceIn(0f, 1f) * 100).toInt()}%", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
+                }
                 Spacer(Modifier.height(10.dp))
                 if (today.achieved) {
                     Row(

@@ -257,6 +257,7 @@ fun MascotCard(
     calm: Boolean = false,
 ) {
     val haptics = rememberHaptics()
+    val reduced = rememberReducedMotion()
     var pokeKey by remember { mutableIntStateOf(0) }
     var spinKey by remember { mutableIntStateOf(0) }
     var combo by remember { mutableIntStateOf(0) }
@@ -275,7 +276,7 @@ fun MascotCard(
         pokeKey++
         if (MascotReactions.shouldSpin(combo, mood)) {
             spinKey++
-            haptics.celebrate()
+            haptics.celebrate(still = reduced || !animate)
         } else {
             haptics.tap()
         }

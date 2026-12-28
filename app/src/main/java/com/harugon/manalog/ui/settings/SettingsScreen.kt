@@ -63,12 +63,14 @@ import com.harugon.manalog.data.repository.ManaLogRepository
 import com.harugon.manalog.domain.logic.GoalAdvice
 import com.harugon.manalog.domain.model.CoverageStatus
 import com.harugon.manalog.domain.usecase.CheerService
+import com.harugon.manalog.domain.logic.ScreenTalk
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.ClickableRow
 import com.harugon.manalog.ui.common.ConfirmDialog
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionHeader
 import com.harugon.manalog.ui.common.tryStart
+import com.harugon.manalog.ui.mascot.ScreenMascot
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -94,6 +96,7 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            ScreenMascot(ScreenTalk.Place.SETTINGS, s, Modifier.padding(horizontal = 16.dp))
             SectionHeader("学習")
             NavRow("登録アプリ", "${s.enabledApps.size}件のアプリを計測中", onClick = onOpenApps)
             NavRow(

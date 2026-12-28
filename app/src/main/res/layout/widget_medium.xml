@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ウィジェット（中）：連続達成、今日の進捗、学習を始めるボタン -->
+<!-- ウィジェット（中）：左半分に大きなともしび、右に連続達成・ひとこと・今日の進捗・学習を始めるボタン -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -7,78 +7,65 @@
     android:background="@drawable/widget_bg"
     android:clipToOutline="true"
     android:gravity="center_vertical"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:orientation="horizontal"
+    android:paddingStart="4dp"
+    android:paddingEnd="14dp">
+
+    <ImageView
+        android:id="@+id/widget_mascot"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="5"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_mascot_sample" />
 
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_flame" />
+        android:layout_marginStart="4dp"
+        android:layout_weight="6"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/widget_streak"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
+            android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/widget_sample_streak"
             android:textColor="@color/widget_on_surface"
-            android:textSize="18sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_today"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="@string/widget_sample_today"
-            android:textColor="@color/widget_on_surface"
-            android:textSize="15sp" />
-    </LinearLayout>
-
-    <ProgressBar
-        android:id="@+id/widget_progress"
-        style="@android:style/Widget.Material.ProgressBar.Horizontal"
-        android:layout_width="match_parent"
-        android:layout_height="10dp"
-        android:layout_marginTop="10dp"
-        android:max="100"
-        android:progress="60"
-        android:progressDrawable="@drawable/widget_progress" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
             android:id="@+id/widget_status"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:maxLines="2"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="@string/widget_sample_status"
             android:textColor="@color/widget_muted"
             android:textSize="13sp" />
 
+        <ProgressBar
+            android:id="@+id/widget_progress"
+            style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:layout_marginTop="6dp"
+            android:max="100"
+            android:progress="60"
+            android:progressDrawable="@drawable/widget_progress" />
+
         <TextView
             android:id="@+id/widget_study"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/widget_button_bg"
             android:gravity="center"
-            android:minWidth="88dp"
-            android:paddingHorizontal="16dp"
+            android:maxLines="1"
             android:text="@string/widget_study"
             android:textColor="#FFFFFFFF"
             android:textSize="14sp"

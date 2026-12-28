@@ -9,11 +9,13 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.FileProvider
@@ -22,7 +24,9 @@ import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.mascot.TomoshibiPose
 import com.harugon.manalog.ui.mascot.drawTomoshibi
+import com.harugon.manalog.ui.mascot.TOMOSHIBI_GROUND
 import com.harugon.manalog.ui.mascot.still
+import com.harugon.manalog.ui.mascot.tomoshibiScale
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -64,10 +68,20 @@ object ForestRenderer {
         return img.asAndroidBitmap()
     }
 
-    fun renderMascot(level: Int, mood: MascotMood, sizePx: Int, pose: TomoshibiPose = TomoshibiPose.still(mood, level)): Bitmap {
+    /** 小さいレベルのともしびも、ウィジェットや通知では枠いっぱいに見せるための倍率 */
+    fun fillZoom(level: Int): Float = 1f / tomoshibiScale(level)
+
+    /** @param zoom 足もとを中心にした拡大率 */
+    fun renderMascot(
+        level: Int,
+        mood: MascotMood,
+        sizePx: Int,
+        pose: TomoshibiPose = TomoshibiPose.still(mood, level),
+        zoom: Float = 1f,
+    ): Bitmap {
         val img = ImageBitmap(sizePx, sizePx)
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(img), Size(sizePx.toFloat(), sizePx.toFloat())) {
-            drawTomoshibi(pose)
+            scale(zoom, pivot = Offset(size.width / 2, size.height * TOMOSHIBI_GROUND)) { drawTomoshibi(pose) }
         }
         return img.asAndroidBitmap()
     }

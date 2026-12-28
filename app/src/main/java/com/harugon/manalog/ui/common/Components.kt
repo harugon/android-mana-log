@@ -59,6 +59,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.harugon.manalog.domain.logic.MascotMood
+import com.harugon.manalog.ui.mascot.Tomoshibi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -150,11 +152,15 @@ object ExpressiveShapes {
         @Composable get() = MaterialShapes.Sunny.toShape()
 }
 
-/** 画面全体の読み込み中の表示（形が変わりながら回る Material 3 Expressive のインジケーター） */
+/** 画面全体の読み込み中の表示：足ぶみするともしび（と、形が変わりながら回る Material 3 Expressive のインジケーター） */
 @Composable
 fun ScreenLoading(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        LoadingIndicator(Modifier.semantics { contentDescription = "読み込み中" })
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Tomoshibi(MascotMood.CHEER, celebrateKey = 0, size = 144.dp, walk = { 1f })
+            Spacer(Modifier.height(12.dp))
+            LoadingIndicator(Modifier.semantics { contentDescription = "読み込み中" })
+        }
     }
 }
 

@@ -48,11 +48,13 @@ import com.harugon.manalog.domain.logic.NotificationPlanner
 import com.harugon.manalog.domain.logic.ReminderRule
 import com.harugon.manalog.domain.logic.StudyRhythm
 import com.harugon.manalog.domain.logic.StudyRhythmAnalyzer
+import com.harugon.manalog.domain.logic.ScreenTalk
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionHeader
 import com.harugon.manalog.ui.common.TimeRangeSelector
 import com.harugon.manalog.ui.common.tryStart
+import com.harugon.manalog.ui.mascot.ScreenMascot
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,6 +79,7 @@ fun NotificationSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 .padding(padding)
                 .verticalScroll(rememberScrollState()),
         ) {
+            stats?.let { ScreenMascot(ScreenTalk.Place.NOTIFICATIONS, it, Modifier.padding(horizontal = 16.dp)) }
             SwitchRow("応援通知を受け取る", null, n.enabled) { vm.setNotificationsEnabled(it) }
             if (n.enabled && !system.notificationGranted) {
                 Card(

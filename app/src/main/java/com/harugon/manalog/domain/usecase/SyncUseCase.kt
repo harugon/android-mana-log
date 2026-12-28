@@ -127,7 +127,8 @@ class SyncUseCase(
                 shown = shown.copy(title = title, text = "$text 今日の目標も達成だよ！")
                 settingsRepository.markRewardsNotified(growthNotice.first)
             }
-            notificationHelper.show(shown, launch)
+            val level = com.harugon.manalog.domain.logic.GrowthCalculator.compute(snapshot.toStatsInput(now)).level.level
+            notificationHelper.show(shown, launch, level)
         }
 
         // 次の「いつもの時間」の判定を予約する（通知の表示を終えてから。この処理自身が予約から動いている場合があるため）

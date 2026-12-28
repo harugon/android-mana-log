@@ -47,9 +47,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.harugon.manalog.AppContainer
 import com.harugon.manalog.data.usage.InstalledApp
 import com.harugon.manalog.domain.model.TrackedApp
+import com.harugon.manalog.domain.logic.ScreenTalk
 import com.harugon.manalog.ui.MainViewModel
 import com.harugon.manalog.ui.common.AppIcon
 import com.harugon.manalog.ui.common.ConfirmDialog
+import com.harugon.manalog.ui.mascot.ScreenMascot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -99,6 +101,7 @@ fun AppSelectScreen(container: AppContainer, mainVm: MainViewModel, onBack: () -
     val vm: AppSelectViewModel = viewModel(factory = viewModelFactory { initializer { AppSelectViewModel(container) } })
     val selected by vm.selected.collectAsStateWithLifecycle()
     val tracked by vm.tracked.collectAsStateWithLifecycle()
+    val stats by mainVm.stats.collectAsStateWithLifecycle()
     var saving by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<TrackedApp?>(null) }
 
@@ -128,6 +131,7 @@ fun AppSelectScreen(container: AppContainer, mainVm: MainViewModel, onBack: () -
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            stats?.let { ScreenMascot(ScreenTalk.Place.APPS, it, Modifier.padding(horizontal = 16.dp)) }
             Text(
                 "登録した時刻以降の利用時間だけを記録します。解除しても過去の記録は残ります。",
                 style = MaterialTheme.typography.bodySmall,
