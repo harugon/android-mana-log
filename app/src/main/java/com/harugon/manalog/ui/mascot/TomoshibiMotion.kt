@@ -411,6 +411,10 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     var landings = 0
         private set
 
+    /** 最後に地面についたのが、離されて落ちたとき（そのあとの小さな弾みではない）か */
+    var firstLanding = false
+        private set
+
     /** 1度でも時間を進めたか */
     var started = false
         private set
@@ -536,9 +540,19 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     /** お祝い */
     fun celebrate() = play(Acts.CELEBRATE, 1f)
 
-    /** 目を覚まして、のびをする（朝いちばんに会ったとき） */
+    /** 眠っている姿から始めて、目を覚まし、のびをする（朝いちばんに会ったとき） */
     fun wake() {
-        if (!asleep) play(TouchActs.WAKE)
+        if (asleep) return
+        play(TouchActs.WAKE)
+        carry.forEach {
+            it.value = 0f
+            it.velocity = 0f
+        }
+        val from = target(0f)
+        tip.value = from[Ch.TIP]
+        reach.value = from[Ch.REACH]
+        armLeft.value = from[Ch.ARM_LEFT]
+        armRight.value = from[Ch.ARM_RIGHT]
     }
 
     /** [side]（-1=左、1=右）の手でハイタッチする */
@@ -547,6 +561,7 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     /** [direction]（-1=左、1=右）へ転がる。落ち着いたら、歩いて元の場所へ戻る */
     fun flick(direction: Float) {
         if (held || falling) return
+        petUntil = -1f
         val side = if (direction < 0) -1f else 1f
         if (asleep) return play(Acts.DROWSY, side)
         rollFrom = x.value
@@ -613,13 +628,13 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     }
 
     /** なでられている。[side] は手のある側（-1..1）。なでているあいだ、くり返し呼ぶ */
-    fun pet(side: Float) {
+    fun pet(side: Float, seconds: Float = 0.6f) {
         if (held || falling) return
         if (time > petUntil) {
             petFrom = time
             hush()
         }
-        petUntil = time + 0.6f
+        petUntil = time + seconds
         petSide = side.coerceIn(-1f, 1f)
         nextActAt = max(nextActAt, time + 2.5f)
     }
@@ -990,6 +1005,7 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     private fun land() {
         height.value = 0f
         landings++
+        firstLanding = !bounced
         val hit = -height.velocity
         if (!bounced && hit > 230f) {
             bounced = true

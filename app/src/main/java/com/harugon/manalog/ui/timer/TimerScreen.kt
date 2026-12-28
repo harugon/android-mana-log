@@ -84,7 +84,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
+import com.harugon.manalog.domain.logic.MascotTouch
 import com.harugon.manalog.domain.logic.StudyTimer
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerCheer
@@ -108,6 +110,10 @@ import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.groups.SubjectChips
 import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.mascot.Tomoshibi
+import com.harugon.manalog.ui.mascot.mascotSemantics
+import com.harugon.manalog.ui.mascot.rememberMascotChat
+import com.harugon.manalog.ui.mascot.rememberTomoshibiController
+import com.harugon.manalog.ui.mascot.tomoshibiTouch
 import com.harugon.manalog.ui.theme.LocalStatusColors
 
 /** 休憩中の色 */
@@ -246,6 +252,7 @@ fun TimerScreen(vm: MainViewModel, onAddSubject: () -> Unit) {
             TimerCompanion(
                 state = display,
                 idleMode = mode,
+                focusMinutes = display?.let { (it.phaseElapsed(now) / 60_000).toInt() } ?: 0,
                 level = s.growth.level.level,
                 animate = s.snapshot.settings.growth.animation,
             )
@@ -643,7 +650,7 @@ private fun TodaySubjects(s: StatsBundle, pendingMillis: Long, pendingGroupId: L
 
 /** 勉強タイマーの相棒のともしび。タイマーの状態に合わせて声をかける（タップで別のひとこと） */
 @Composable
-private fun TimerCompanion(state: StudyTimerState?, idleMode: TimerMode, level: Int, animate: Boolean) {
+private fun TimerCompanion(state: StudyTimerState?, idleMode: TimerMode, focusMinutes: Int, level: Int, animate: Boolean) {
     var taps by rememberSaveable { mutableIntStateOf(0) }
     val scene = TimerCheer.scene(state)
     MascotCard(
@@ -654,9 +661,31 @@ private fun TimerCompanion(state: StudyTimerState?, idleMode: TimerMode, level: 
         onTap = { taps++ },
         level = level,
         animate = animate,
-        size = 104.dp,
-        // 集中しているあいだは、息とまばたきだけにして静かに見守る
+        size = 128.dp,
+        // 集中しているあいだは、隣で静かに本を読んだりノートを取ったりする（跳ねたり、話しかけたりはしない）
         calm = scene == TimerCheer.Scene.FOCUS,
+        habit = TimerCheer.habit(scene, focusMinutes),
+    )
+}
+
+/** 終わったときのともしび：跳んで喜んだあと、手を上げてハイタッチを待つ */
+@Composable
+private fun FinishMascot(cheerful: Boolean, level: Int, animate: Boolean) {
+    val mood = if (cheerful) MascotMood.CELEBRATE else MascotMood.IDLE
+    val controller = rememberTomoshibiController(mood, level)
+    val chat = rememberMascotChat(controller, mood, animate, onTap = {})
+    Tomoshibi(
+        mood = mood,
+        celebrateKey = if (cheerful) 1 else 0,
+        modifier = Modifier
+            .mascotSemantics(if (cheerful) TimerCheer.HIGH_FIVE_INVITE else TimerCheer.SHORT_REST, tapLabel = "ハイタッチする", chat)
+            .tomoshibiTouch(controller, lively = !chat.still, onTap = chat::tap, onTouch = chat::touch),
+        size = 120.dp,
+        level = level,
+        animate = animate,
+        habit = if (cheerful) MascotHabit.OFFER else null,
+        onLand = { chat.touch(MascotTouch.LAND) },
+        controller = controller,
     )
 }
 
@@ -749,7 +778,7 @@ private fun FinishDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
-            Tomoshibi(if (tooShort) MascotMood.IDLE else MascotMood.CELEBRATE, celebrateKey = if (tooShort) 0 else 1, size = 112.dp, level = level, animate = animate)
+            FinishMascot(cheerful = !tooShort, level = level, animate = animate)
         },
         title = { Text(if (tooShort) "タイマーを終了" else "おつかれさまでした！") },
         text = {

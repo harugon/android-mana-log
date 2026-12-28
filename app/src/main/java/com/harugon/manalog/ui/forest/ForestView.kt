@@ -91,6 +91,28 @@ internal object Wander {
 }
 
 /**
+ * 森の景色だけ（ともしびはいない）。空（静止）→ 雲・星（動く）→ 地上（静止）→ 草・生き物・光（動く）の順に重ねる。
+ * 静止レイヤーは時刻を読まないので、動いている間も描き直さない。
+ */
+@Composable
+fun ForestBackdrop(scene: ForestScene, still: Boolean, modifier: Modifier = Modifier) {
+    val clock by rememberInfiniteTransition(label = "forest").animateFloat(
+        initialValue = 0f, targetValue = FOREST_LOOP_SECONDS,
+        animationSpec = infiniteRepeatable(tween((FOREST_LOOP_SECONDS * 1000).toInt(), easing = LinearEasing), RepeatMode.Restart),
+        label = "ambient",
+    )
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    Box(modifier) {
+        Canvas(Modifier.matchParentSize()) { drawForestSky(scene) }
+        Canvas(Modifier.matchParentSize()) { drawForestSkyAmbient(scene, if (still) FOREST_STILL_T else clock) }
+        Canvas(Modifier.matchParentSize()) { drawForestLand(scene) }
+        Canvas(Modifier.matchParentSize()) { drawForestGroundAmbient(scene, if (still) FOREST_STILL_T else clock) }
+        // ダークモードでは森を少しだけ落ち着いた明るさにする
+        if (dark) Canvas(Modifier.matchParentSize()) { drawRect(Color.Black.copy(alpha = 0.12f)) }
+    }
+}
+
+/**
  * 学習の森。静止レイヤー（空・地面・植物）・動くレイヤー（雲・蝶・蛍など）・ともしびを重ねて描く。
  * 画面が表示されていないときは Compose のフレームが止まるため、アニメーションも止まる。
  *
@@ -130,28 +152,13 @@ fun ForestView(
         val density = LocalDensity.current
         val mascotSide = with(density) { (heightPx * ForestLayout.MASCOT_HEIGHT).toDp() }
 
-
         val infinite = rememberInfiniteTransition(label = "forest")
-        val clock by infinite.animateFloat(
-            initialValue = 0f, targetValue = FOREST_LOOP_SECONDS,
-            animationSpec = infiniteRepeatable(tween((FOREST_LOOP_SECONDS * 1000).toInt(), easing = LinearEasing), RepeatMode.Restart),
-            label = "ambient",
-        )
         val walkClock by infinite.animateFloat(
             initialValue = 0f, targetValue = Wander.period,
             animationSpec = infiniteRepeatable(tween((Wander.period * 1000).toInt(), easing = LinearEasing), RepeatMode.Restart),
             label = "wander",
         )
-        // 空（静止）→ 雲・星（動く）→ 地上（静止）→ 草・生き物・光（動く）の順に重ねる。
-        // 静止レイヤーは時刻を読まないので、動いている間も描き直さない
-        Canvas(Modifier.matchParentSize()) { drawForestSky(scene) }
-        Canvas(Modifier.matchParentSize()) { drawForestSkyAmbient(scene, if (still) FOREST_STILL_T else clock) }
-        Canvas(Modifier.matchParentSize()) { drawForestLand(scene) }
-        Canvas(Modifier.matchParentSize()) { drawForestGroundAmbient(scene, if (still) FOREST_STILL_T else clock) }
-        // ダークモードでは森を少しだけ落ち着いた明るさにする
-        if (androidx.compose.foundation.isSystemInDarkTheme()) {
-            Canvas(Modifier.matchParentSize()) { drawRect(Color.Black.copy(alpha = 0.12f)) }
-        }
+        ForestBackdrop(scene, still, Modifier.matchParentSize())
 
         val moving = wander && !still && mood != MascotMood.SLEEPY
         fun frame(): Wander.Frame = if (moving) Wander.at(walkClock) else Wander.Frame(0.5f, 0f, 0f)

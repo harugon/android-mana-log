@@ -7,7 +7,28 @@ import com.harugon.manalog.domain.model.DayStatus
  * すべてテンプレートの文で、AI（Gemini Nano）は使わない。応援のひとことと同じく数字は入れない。
  */
 
-/** ともしびを続けてタップしたときの反応（くすぐったがる） */
+/** ともしびへのふれ方（タップのほか） */
+enum class MascotTouch {
+    /** なでる */
+    PET,
+
+    /** 押さえて、ぷにっとつぶす */
+    SQUISH,
+
+    /** 持ち上げる */
+    LIFT,
+
+    /** 手を離して、着地した */
+    LAND,
+
+    /** はじいて転がす */
+    ROLL,
+
+    /** ハイタッチ */
+    HIGH_FIVE,
+}
+
+/** ともしびにふれたときの反応（続けてタップすると、くすぐったがる） */
 object MascotReactions {
     /** この間隔以内のタップを「続けてタップ」として数える */
     const val COMBO_WINDOW_MILLIS = 1_200L
@@ -25,6 +46,20 @@ object MascotReactions {
     private val GIGGLE = listOf("あははっ、もう降参〜！", "ぼくの炎、ゆらゆらしちゃう！", "くすぐり名人だね！")
     private val FINALE = listOf("そんなに構ってくれるなら、一緒に勉強しよっ！", "ぼくはもう満タン！次はきみの番だよ。")
     private val SLEEPY = listOf("むにゃ…いまは夜だよ…", "すやぁ…また明日あそぼうね…")
+
+    private val TOUCH = mapOf(
+        MascotTouch.PET to listOf("えへへ、きもちいい〜。", "もっとなでて〜！", "ぽかぽかしてきたよ。"),
+        MascotTouch.SQUISH to listOf("ぷにっ！", "むぎゅ〜っ。", "ぼく、やわらかいでしょ？"),
+        MascotTouch.LIFT to listOf("わわっ、たか〜い！", "空を飛んでるみたい！", "どこへ連れてってくれるの？"),
+        MascotTouch.LAND to listOf("ぽよん！着地せいこう！", "楽しかった〜！もういっかい！", "ふう、地面はおちつくね。"),
+        MascotTouch.ROLL to listOf("ころころ〜っ！", "目がまわる〜！でも楽しい！", "よっと！きれいに回れたでしょ？"),
+        MascotTouch.HIGH_FIVE to listOf("イェーイ！", "ハイタッチ！いい音！", "ぼくたち、いいコンビだね！"),
+    )
+    private val TOUCH_SLEEPY = listOf("すやぁ…きもちいい…", "むにゃむにゃ…えへへ…", "ん〜…もうすこし…")
+
+    /** ふれられたときのひとこと。夜は寝ぼけて応える */
+    fun touched(touch: MascotTouch, mood: MascotMood, seed: Int = 0): String =
+        (if (mood == MascotMood.SLEEPY) TOUCH_SLEEPY else TOUCH.getValue(touch)).cycle(seed)
 
     /** 連続タップの回数（前回のタップから間が空いたら1に戻る） */
     fun nextCombo(previous: Int, lastTapAt: Long?, now: Long): Int =
@@ -44,7 +79,7 @@ object MascotReactions {
         mood != MascotMood.SLEEPY && combo >= SPIN_AT && (combo - SPIN_AT) % 5 == 0
 
     /** テスト用：すべての文 */
-    fun allLines(): List<String> = TICKLE + GIGGLE + FINALE + SLEEPY
+    fun allLines(): List<String> = TICKLE + GIGGLE + FINALE + SLEEPY + TOUCH.values.flatten() + TOUCH_SLEEPY
 }
 
 /** 勉強タイマー画面の、ともしびのひとことと表情 */
@@ -74,6 +109,26 @@ object TimerCheer {
         Scene.IDLE, Scene.WAITING -> MascotMood.CHEER
         Scene.DONE -> MascotMood.CELEBRATE
         Scene.FOCUS, Scene.BREAK, Scene.PAUSED -> MascotMood.IDLE
+    }
+
+    /** 終了の確認で、手を上げて待っているともしび */
+    const val HIGH_FIVE_INVITE = "おつかれさま！ハイタッチしよう！"
+    const val SHORT_REST = "またいつでも呼んでね！"
+
+    /** 本とノートを持ち替える間隔（分） */
+    private const val STUDY_TURN_MINUTES = 5
+
+    /**
+     * タイマーのあいだの過ごし方。集中中は隣でいっしょに本を読む・ノートを取る、休憩中はお茶、
+     * 一時停止中はうとうとしながら待ち、終わったら手を上げてハイタッチを待つ。
+     * @param minutes 集中を始めてからの時間（分）
+     */
+    fun habit(scene: Scene, minutes: Int = 0): MascotHabit? = when (scene) {
+        Scene.IDLE, Scene.WAITING -> null
+        Scene.FOCUS -> if (minutes / STUDY_TURN_MINUTES % 2 == 0) MascotHabit.READ else MascotHabit.WRITE
+        Scene.BREAK -> MascotHabit.TEA
+        Scene.PAUSED -> MascotHabit.DOZE
+        Scene.DONE -> MascotHabit.OFFER
     }
 
     /** [seed] を変えると別の文になる（タップ・ポモドーロの回数で変える） */

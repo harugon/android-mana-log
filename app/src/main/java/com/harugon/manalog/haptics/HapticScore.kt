@@ -87,7 +87,21 @@ data class HapticScore(val notes: List<Note>) {
         /** 動きを止めているとき（アニメーション削除）の、短いお祝い */
         val SHORT = score(Note(0, Kind.CLICK, 0.7f), Note(120, Kind.THUD, 1f))
 
-        val ALL = listOf(JUMP, RECORD, STAMP, GOAL, SHORT)
+        // ともしびとのふれあい（TouchActs・TomoshibiMotion の動きに合わせる）
+
+        /** ハイタッチ：手が合う瞬間に「パチン」、そのあと星が散る */
+        val HIGH_FIVE = score(Note(130, Kind.CLICK, 1f), Note(210, Kind.TICK, 0.5f), Note(270, Kind.TICK, 0.35f), Note(340, Kind.TICK, 0.2f))
+
+        /** 転がる：ころ・ころ・ころ、で起き上がる */
+        val ROLL = score(Note(180, Kind.TICK, 0.4f), Note(400, Kind.TICK, 0.6f), Note(640, Kind.TICK, 0.6f), Note(980, Kind.CLICK, 0.6f))
+
+        /** 離されて着地する：「ぽよん」と、小さくもう一度 */
+        val DROP = score(Note(0, Kind.THUD, 0.6f), Note(330, Kind.TICK, 0.5f))
+
+        /** なでられて、ごろごろする */
+        val PURR = score(Note(0, Kind.TICK, 0.25f), Note(90, Kind.TICK, 0.35f), Note(180, Kind.TICK, 0.35f), Note(270, Kind.TICK, 0.25f))
+
+        val ALL = listOf(JUMP, RECORD, STAMP, GOAL, SHORT, HIGH_FIVE, ROLL, DROP, PURR)
 
         /**
          * 通知で終わりを知らせる振動（トン・トン・トーン）。ポケットの中や机の上でも気づけるよう、画面の中の触覚より長くする。

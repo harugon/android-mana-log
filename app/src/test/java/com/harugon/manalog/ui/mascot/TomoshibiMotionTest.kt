@@ -67,7 +67,7 @@ class TomoshibiMotionTest {
                     1010 -> motion.habit = MascotHabit.TEA
                     1100 -> motion.habit = habit
                     1160 -> motion.arrive()
-                    1270 -> motion.wake()
+                    1270 -> motion.play(TouchActs.WAKE)
                 }
                 motion.advance(frame)
                 check("$mood/$habit", t, motion.pose)
@@ -288,6 +288,21 @@ class TomoshibiMotionTest {
             repeat(60 * 4) { motion.advance(frame) }
             assertEquals("続きを始めること", 1f, motion.pose.propScale, 0.05f)
         }
+    }
+
+    @Test
+    fun wakingStartsAsleepFromTheFirstFrame() {
+        val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true }
+        motion.wake()
+        motion.advance(0.001f)
+        assertTrue("眠っている姿から始まること", motion.pose.eyeLeft < 0.05f && motion.pose.snooze > 0.9f && motion.pose.stretch < 0.96f)
+        var arms = -90f
+        repeat(60 * 6) {
+            motion.advance(frame)
+            arms = max(arms, motion.pose.armLeft)
+        }
+        assertTrue("のびをすること", arms > 40f)
+        assertEquals("目が覚めること", 0f, motion.pose.snooze, 0.01f)
     }
 
     @Test

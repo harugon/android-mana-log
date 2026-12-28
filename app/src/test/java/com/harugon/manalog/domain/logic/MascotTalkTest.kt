@@ -58,6 +58,7 @@ class MascotTalkTest {
             TimerMode.entries.flatMap { mode -> (0..5).map { TimerCheer.line(scene, mode, it) } }
         } + ScreenTalk.Place.entries.flatMap { p -> (0..5).map { ScreenTalk.line(p, it) } } +
             DayStatus.entries.flatMap { s -> listOf(true, false).flatMap { l -> (0..5).map { ScreenTalk.day(s, l, it) } } } +
+            listOf(TimerCheer.HIGH_FIVE_INVITE, TimerCheer.SHORT_REST) +
             listOf(1, 5, 10, 15, 30, 45, 60, 120, 180).map { GoalAdvice.comment(it) }).distinct().forEach { line ->
             assertTrue("基準を満たさない文：$line", CheerPrompt.isAcceptable(line))
         }
@@ -73,7 +74,30 @@ class MascotTalkTest {
         assertNotEquals("タップで変わる", ScreenTalk.day(DayStatus.TODAY, false, 0), ScreenTalk.day(DayStatus.TODAY, false, 1))
     }
 
+    // ---- ふれられたとき ----
+
+    @Test
+    fun everyTouchHasItsOwnWords() {
+        val lines = MascotTouch.entries.map { MascotReactions.touched(it, MascotMood.IDLE) }
+        assertEquals("ふれ方ごとに違う", lines.size, lines.distinct().size)
+        MascotTouch.entries.forEach { t ->
+            assertNotEquals("くり返しても同じ文が続かない", MascotReactions.touched(t, MascotMood.IDLE, 0), MascotReactions.touched(t, MascotMood.IDLE, 1))
+            assertTrue("夜は寝ぼけて応える", MascotReactions.touched(t, MascotMood.SLEEPY).contains("…"))
+        }
+    }
+
     // ---- 勉強タイマーの声かけ ----
+
+    @Test
+    fun timerHabits() {
+        assertEquals(MascotHabit.READ, TimerCheer.habit(Scene.FOCUS, minutes = 0))
+        assertEquals("ときどき持ち替える", MascotHabit.WRITE, TimerCheer.habit(Scene.FOCUS, minutes = 7))
+        assertEquals(MascotHabit.READ, TimerCheer.habit(Scene.FOCUS, minutes = 12))
+        assertEquals(MascotHabit.TEA, TimerCheer.habit(Scene.BREAK))
+        assertEquals(MascotHabit.DOZE, TimerCheer.habit(Scene.PAUSED))
+        assertEquals(MascotHabit.OFFER, TimerCheer.habit(Scene.DONE))
+        assertNull(TimerCheer.habit(Scene.IDLE))
+    }
 
     private val config = TimerConfig()
 

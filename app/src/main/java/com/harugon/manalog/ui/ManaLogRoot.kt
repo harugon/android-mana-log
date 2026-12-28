@@ -62,6 +62,7 @@ import com.harugon.manalog.ui.forest.ForestScreen
 import com.harugon.manalog.ui.groups.GroupEditScreen
 import com.harugon.manalog.ui.groups.GroupsScreen
 import com.harugon.manalog.ui.home.HomeScreen
+import com.harugon.manalog.ui.mascot.FingerArea
 import com.harugon.manalog.ui.onboarding.OnboardingScreen
 import com.harugon.manalog.ui.settings.NotificationSettingsScreen
 import com.harugon.manalog.ui.settings.SettingsScreen
@@ -112,8 +113,9 @@ fun ManaLogRoot(container: AppContainer, routeRequest: StateFlow<String?>, onRou
 
     when (completed) {
         null -> Box(Modifier.fillMaxSize())
-        false -> OnboardingScreen(container = container, onFinished = { vm.sync(evaluateNotifications = false) })
-        true -> MainScaffold(vm, container, routeRequest, onRouteConsumed)
+        false -> FingerArea { OnboardingScreen(container = container, onFinished = { vm.sync(evaluateNotifications = false) }) }
+        // どの画面のともしびも、指のほうを見る
+        true -> FingerArea { MainScaffold(vm, container, routeRequest, onRouteConsumed) }
     }
 }
 
