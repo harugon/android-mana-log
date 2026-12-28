@@ -45,6 +45,24 @@ enum class CheerSituation(val label: String, val hint: String) {
 /** キャラクターの表情・動き */
 enum class MascotMood { IDLE, CHEER, CELEBRATE, SLEEPY }
 
+/** 続けている過ごし方。表情（[MascotMood]）に重ねて、くり返す */
+enum class MascotHabit {
+    /** 座って本を読む */
+    READ,
+
+    /** 机でノートを取る */
+    WRITE,
+
+    /** お茶を飲んで、ひと息つく */
+    TEA,
+
+    /** 座って、うとうとしながら待つ */
+    DOZE,
+
+    /** 手を上げて、ハイタッチを待つ */
+    OFFER,
+}
+
 data class CheerContext(
     val date: LocalDate,
     val minuteOfDay: Int,

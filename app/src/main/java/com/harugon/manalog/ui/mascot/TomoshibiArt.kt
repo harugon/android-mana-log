@@ -1,5 +1,6 @@
 package com.harugon.manalog.ui.mascot
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -17,6 +18,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /** 描画範囲の一辺（ともしびの座標）。炎の高さ約164に、光の輪と腕の余白を足した大きさ */
@@ -26,6 +29,9 @@ internal const val TOMOSHIBI_SPAN = 200f
 internal const val TOMOSHIBI_GROUND = 0.965f
 private const val FOOT = 5f
 private const val TWO_PI = (2 * PI).toFloat()
+
+/** 今日のがんばりが満ちたときの火の粉の数 */
+private const val EMBERS = 8
 
 internal val FlameOrange = Color(0xFFF6A23D)
 internal val FlameCore = Color(0xFFFFE7A4)
@@ -37,6 +43,20 @@ private val FootColor = Color(0xFFDD7C28)
 private val FaceDark = Color(0xFF4A2C12)
 private val Tongue = Color(0xFFFF8A7A)
 private val Cheek = Color(0xFFFF7A6B)
+private val ArmFront = Color(0xFFF08A2E)
+private val FootSole = Color(0xFFF0A25C)
+private val Paper = Color(0xFFFFFBEF)
+private val PaperShade = Color(0xFFDCCFB4)
+private val Ink = Color(0xFF6B7FA8)
+private val BookGreen = Color(0xFF3B8C74)
+private val BookGreenLight = Color(0xFF46A085)
+private val BookGreenDark = Color(0xFF2C6E5A)
+private val MugBlue = Color(0xFF6FA8DC)
+private val MugRim = Color(0xFF8FC0EA)
+private val Tea = Color(0xFF9C5F2E)
+private val Wood = Color(0xFFC98F5A)
+private val WoodDark = Color(0xFF9A6538)
+private val PencilBlue = Color(0xFF4F7FD0)
 private val Gold = Color(0xFFFFC93C)
 private val GoldDeep = Color(0xFFE39A16)
 private val GoldLight = Color(0xFFFFF1B0)
@@ -93,39 +113,92 @@ fun DrawScope.drawTomoshibi(
     val rig = sketch.rig
     rig.solve(pose)
 
-    translate(cx, ground) {
-        scale(u, u, pivot = Offset.Zero) {
+    // 奥にいるときは、小さく、すこし上（遠くの地面）に見える
+    val depth = 1f - 0.5f * pose.far
+    translate(cx + pose.shift * u, ground - 46f * u * pose.far) {
+        scale(u * depth, u * depth, pivot = Offset.Zero) {
             // 地面の影：跳ぶほど小さく薄くなる
             val near = 1f / (1f + pose.lift.coerceAtLeast(0f) / 45f)
-            val shadow = Size(104f * near, 12f * near)
+            val shadow = Size((104f + 14f * pose.sit) * near, 12f * near)
             drawOval(FaceDark.copy(alpha = 0.13f * near), Offset(-shadow.width / 2, -shadow.height / 2 - 1f), shadow)
 
             translate(top = -pose.lift.coerceAtLeast(-4f) - FOOT) {
-                rotate(pose.tilt, pivot = Offset(0f, -40f)) {
-                    drawLight(level, pose.glow, orbit)
-                    drawFoot(-22f, pose.footLeft, pose.turn)
-                    drawFoot(22f, pose.footRight, pose.turn)
-                    drawPath(sketch.trace(rig.armLeft), FlameOrange)
-                    drawPath(sketch.trace(rig.armRight), FlameOrange)
-                    drawBody(sketch, level, orbit)
-                    clipPath(sketch.body) { drawFace(sketch, pose, level) }
-                    if (level >= 10) drawCrown(rig, pose, orbit)
+                drawLight(level, pose.glow, orbit, pose.radiance)
+                rolled(rig, pose.roll) {
+                    rotate(pose.tilt, pivot = Offset(0f, -40f)) {
+                        if (pose.sit < 1f) {
+                            drawFoot(-22f, pose.footLeft, pose.turn)
+                            drawFoot(22f, pose.footRight, pose.turn)
+                        }
+                        // 体の前に回した腕は、持ち物の上に描く
+                        val front = smooth((pose.hold - 0.3f) / 0.4f)
+                        if (front < 1f) {
+                            drawPath(sketch.trace(rig.armLeft), FlameOrange)
+                            drawPath(sketch.trace(rig.armRight), FlameOrange)
+                        }
+                        drawBody(sketch, level, orbit)
+                        clipPath(sketch.body) { drawFace(sketch, pose, level) }
+                        if (level >= 10) drawCrown(rig, pose, orbit)
+                        if (pose.sit > 0f) {
+                            drawSittingFoot(-1f, pose)
+                            drawSittingFoot(1f, pose)
+                        }
+                        if (pose.propScale > 0.01f) drawProp(rig, pose)
+                        if (front > 0f) {
+                            drawPath(sketch.trace(rig.armLeft), ArmFront, alpha = front)
+                            drawPath(sketch.trace(rig.armRight), ArmFront, alpha = front)
+                        }
+                    }
                 }
+                if (pose.love > 0.01f) drawHearts(pose.love, orbit)
+                if (pose.burst > 0.001f && pose.burst < 0.999f) drawBurst(rig, pose.burst, pose.burstSide)
             }
         }
     }
 
-    drawOrnaments(level, unit, orbit, -pose.lift * u)
-    if (pose.snooze > 0.02f) sleepyZ?.invoke(this, pose.snoozePhase)
-    if (pose.sparkle > 0.01f) {
-        val wave = (sin(orbit * TWO_PI * 9) + 1) / 2
-        drawSparkle(Offset(size.width * 0.1f, size.height * 0.27f), 6f * unit * (0.5f + wave) * pose.sparkle, FlameOrange.copy(alpha = (0.4f + 0.6f * wave) * pose.sparkle))
-        drawSparkle(Offset(size.width * 0.91f, size.height * 0.36f), 5f * unit * (1.5f - wave) * pose.sparkle, FlameOrange.copy(alpha = (1f - 0.6f * wave) * pose.sparkle))
+    if (pose.far < 0.02f) translate(left = pose.shift * u) {
+        drawOrnaments(level, unit, orbit, -pose.lift * u)
+        if (pose.snooze > 0.02f) sleepyZ?.invoke(this, pose.snoozePhase)
+        if (pose.sparkle > 0.01f) {
+            val wave = (sin(orbit * TWO_PI * 9) + 1) / 2
+            drawSparkle(Offset(size.width * 0.1f, size.height * 0.27f), 6f * unit * (0.5f + wave) * pose.sparkle, FlameOrange.copy(alpha = (0.4f + 0.6f * wave) * pose.sparkle))
+            drawSparkle(Offset(size.width * 0.91f, size.height * 0.36f), 5f * unit * (1.5f - wave) * pose.sparkle, FlameOrange.copy(alpha = (1f - 0.6f * wave) * pose.sparkle))
+        }
     }
 }
 
-/** 体のうしろの光：オーラ（Lv.10）・柔らかな光（Lv.3〜）・光の輪（Lv.8〜） */
-private fun DrawScope.drawLight(level: Int, glow: Float, orbit: Float) {
+/** おなかの真ん中を軸に転がす。いちばん低いところが、いつも地面につく */
+private inline fun DrawScope.rolled(rig: TomoshibiRig, degrees: Float, draw: DrawScope.() -> Unit) {
+    if (abs(sin(degrees * PI.toFloat() / 360f)) < 1e-3f) return draw()
+    val a = degrees * PI.toFloat() / 180f
+    var lowest = -1000f
+    val loop = rig.body
+    for (i in 0 until loop.size) lowest = max(lowest, loop.x[i] * sin(a) + (ROLL_AXIS - loop.y[i]) * cos(a) - ROLL_AXIS)
+    translate(top = -lowest) { rotate(degrees, pivot = Offset(0f, -ROLL_AXIS)) { draw() } }
+}
+
+private const val ROLL_AXIS = 52f
+
+/** 体のうしろの光：今日のがんばり・オーラ（Lv.10）・柔らかな光（Lv.3〜）・光の輪（Lv.8〜） */
+private fun DrawScope.drawLight(level: Int, glow: Float, orbit: Float, radiance: Float) {
+    if (radiance > 0.01f) {
+        val c = Offset(0f, -70f)
+        val r = 104f + 44f * radiance + 5f * glow
+        drawCircle(
+            Brush.radialGradient(
+                0f to GoldLight.copy(alpha = 0.75f * radiance), 0.5f to FlameOrange.copy(alpha = 0.34f * radiance), 1f to FlameOrange.copy(alpha = 0f),
+                center = c, radius = r,
+            ),
+            radius = r, center = c,
+        )
+        // 火の粉：がんばるほど増えて、ふわっと昇る
+        val count = (radiance * EMBERS + 0.5f).toInt()
+        for (i in 0 until count) {
+            val t = (orbit * (2 + i % 2) + i * 0.618f) % 1f
+            val x = (if (i % 2 == 0) -1f else 1f) * (52f + 9f * (i % 3)) + 7f * sin(t * TWO_PI + i)
+            drawCircle(Gold.copy(alpha = 0.95f * sin(t * PI.toFloat())), 3.6f * (1f - 0.5f * t), Offset(x, -30f - 128f * t))
+        }
+    }
     if (level >= 10) {
         val r = 104f * (0.85f + 0.15f * sin(orbit * TWO_PI * 2))
         val c = Offset(0f, -74f)
@@ -156,6 +229,172 @@ private fun DrawScope.drawLight(level: Int, glow: Float, orbit: Float) {
 private fun DrawScope.drawFoot(x: Float, lift: Float, turn: Float) {
     val at = x * (0.55f + 0.45f * abs(cos(turn))) + sin(turn) * 6f
     drawOval(FootColor, Offset(at - 13f, -8f - lift), Size(26f, 13f))
+}
+
+/** 座って前に出した足。足のうらが見える */
+private fun DrawScope.drawSittingFoot(side: Float, pose: TomoshibiPose) {
+    val s = smooth(pose.sit)
+    val x = side * mix(22f, 31f, s) * (0.55f + 0.45f * abs(cos(pose.turn))) + sin(pose.turn) * 6f
+    val foot = Size(mix(26f, 29f, s), mix(13f, 23f, s))
+    val y = mix(-1.5f, -7f, s)
+    drawOval(FootColor, Offset(x - foot.width / 2, y - foot.height / 2), foot, alpha = min(1f, 3f * pose.sit))
+    drawOval(FootSole, Offset(x - 7.5f, y - 5.5f), Size(15f, 12f), alpha = s)
+}
+
+/** 持ち物。手の位置に合わせて描き、出し入れのときは大きさを変える */
+private fun DrawScope.drawProp(rig: TomoshibiRig, pose: TomoshibiPose) {
+    val x = (rig.handLeft[0] + rig.handRight[0]) / 2
+    val y = -(rig.handLeft[1] + rig.handRight[1]) / 2
+    val s = pose.propScale
+    when (pose.prop) {
+        TomoshibiProp.NONE -> Unit
+        TomoshibiProp.BOOK -> translate(x, y) { scale(s, s, pivot = Offset.Zero) { drawBook(pose.propPhase) } }
+        TomoshibiProp.MUG -> translate(x, y) { scale(s, s, pivot = Offset.Zero) { drawMug(pose.orbit) } }
+        TomoshibiProp.DESK -> {
+            scale(s, s, pivot = Offset.Zero) { drawDesk(pose.propPhase) }
+            drawPencil(Offset(rig.handRight[0], -rig.handRight[1]), s)
+        }
+    }
+}
+
+/** 開いた本。こちらには表紙の外側が見える。[phase] でページが右から左へめくれる */
+private fun DrawScope.drawBook(phase: Float) {
+    val top = -17f
+    val bottom = 17f
+    // 紙の束は、表紙の上からすこしだけ見える
+    for (side in -1..1 step 2) {
+        val page = Path().apply {
+            moveTo(0f, top + 2f)
+            cubicTo(side * 12f, top - 7f, side * 28f, top - 7f, side * 39f, top - 3f)
+            lineTo(side * 39f, bottom - 4f)
+            lineTo(0f, bottom - 4f)
+            close()
+        }
+        drawPath(page, Paper)
+        drawPath(page, PaperShade, style = Stroke(1.2f))
+    }
+    if (phase > 0.001f && phase < 0.999f) {
+        val a = phase * PI.toFloat()
+        val w = cos(a) * 37f
+        val up = sin(a) * 19f
+        val leaf = Path().apply {
+            moveTo(0f, top + 2f)
+            cubicTo(w * 0.2f, top - 6f - up * 0.7f, w * 0.7f, top - 5f - up * 1.1f, w, top - 3f - up)
+            lineTo(w, bottom - 6f - up)
+            lineTo(0f, bottom - 6f)
+            close()
+        }
+        drawPath(leaf, Color.White)
+        drawPath(leaf, PaperShade, style = Stroke(1.2f))
+    }
+    for (side in -1..1 step 2) {
+        val cover = Path().apply {
+            moveTo(0f, top + 3f)
+            lineTo(side * 38f, top - 1f)
+            cubicTo(side * 41f, top - 1f, side * 43f, top + 1f, side * 43f, top + 4f)
+            lineTo(side * 43f, bottom - 5f)
+            cubicTo(side * 43f, bottom - 2f, side * 41f, bottom - 1f, side * 38f, bottom - 1f)
+            lineTo(0f, bottom + 2f)
+            close()
+        }
+        drawPath(cover, if (side < 0) BookGreen else BookGreenLight)
+    }
+    drawLine(BookGreenDark, Offset(0f, top + 3f), Offset(0f, bottom + 2f), strokeWidth = 4f)
+    drawSparkle(Offset(21f, 1f), 8f, GoldLight)
+}
+
+/** 湯気の立つマグカップ */
+private fun DrawScope.drawMug(orbit: Float) {
+    val steam = Path()
+    for (i in -1..1) {
+        val t = (orbit * 4 + i * 0.31f + 1f) % 1f
+        steam.reset()
+        val x = i * 8f
+        val y = -17f - 15f * t
+        val bend = 4f * sin(orbit * TWO_PI * 5 + i * 2f)
+        steam.moveTo(x, y)
+        steam.cubicTo(x + bend, y - 5f, x - bend, y - 10f, x + bend * 0.5f, y - 15f)
+        drawPath(steam, Color.White.copy(alpha = 0.75f * sin(t * PI.toFloat())), style = Stroke(3.2f, cap = StrokeCap.Round))
+    }
+    drawRoundRect(MugBlue, Offset(-19f, -14f), Size(38f, 32f), CornerRadius(9f, 9f))
+    drawRect(MugBlue, Offset(-19f, -14f), Size(38f, 12f))
+    drawOval(MugRim, Offset(-19f, -18f), Size(38f, 9f))
+    drawOval(Tea, Offset(-15.5f, -16.4f), Size(31f, 6f))
+    drawSparkle(Offset(0f, 5f), 7f, Color.White.copy(alpha = 0.9f))
+}
+
+/** 低い机と、書き進むノート */
+private fun DrawScope.drawDesk(phase: Float) {
+    for (side in -1..1 step 2) drawRoundRect(WoodDark, Offset(side * 60f - 5f, -18f), Size(10f, 21f), CornerRadius(3f, 3f))
+    // 天板は、上の面がすこし見える
+    val board = Path().apply {
+        moveTo(-66f, -36f)
+        lineTo(66f, -36f)
+        lineTo(76f, -21f)
+        lineTo(-76f, -21f)
+        close()
+    }
+    drawPath(board, Wood)
+    drawRoundRect(WoodDark, Offset(-76f, -22f), Size(152f, 8f), CornerRadius(3f, 3f))
+    val note = Path().apply {
+        moveTo(-27f, -35f)
+        lineTo(27f, -35f)
+        lineTo(32f, -23f)
+        lineTo(-32f, -23f)
+        close()
+    }
+    drawPath(note, Paper)
+    drawLine(PaperShade, Offset(0f, -35f), Offset(0f, -23f), strokeWidth = 1.5f)
+    // 右のページに、書いた行が増えていく
+    for (row in 0 until 3) {
+        val done = (phase * 3f - row).coerceIn(0f, 1f)
+        val y = -32f + row * 3.4f
+        drawLine(PaperShade, Offset(-26f, y), Offset(-5f, y), strokeWidth = 1.3f)
+        if (done > 0f) drawLine(Ink, Offset(5f, y), Offset(5f + 20f * done, y), strokeWidth = 1.3f)
+    }
+}
+
+private fun DrawScope.drawPencil(hand: Offset, size: Float) {
+    val tip = hand + Offset(-7f, 6f)
+    val end = hand + Offset(11f * size, -25f * size)
+    drawLine(PencilBlue, tip, end, strokeWidth = 5f * size, cap = StrokeCap.Round)
+    drawCircle(Tongue, 3f * size, end)
+}
+
+/** なでられて、うれしいハート */
+private fun DrawScope.drawHearts(love: Float, orbit: Float) {
+    for (i in 0 until 4) {
+        val t = (orbit * 5 + i * 0.25f) % 1f
+        val side = if (i % 2 == 0) -1f else 1f
+        val x = side * (54f + 8f * (i / 2)) + 5f * sin(t * TWO_PI + i)
+        drawHeart(Offset(x, -96f - 62f * t), (6f + 2.5f * (i % 3)) * (0.6f + 0.4f * t), Cheek.copy(alpha = love * sin(t * PI.toFloat())))
+    }
+}
+
+private fun DrawScope.drawHeart(c: Offset, r: Float, color: Color) {
+    val p = Path().apply {
+        moveTo(c.x, c.y + r)
+        cubicTo(c.x - r * 1.9f, c.y - r * 0.2f, c.x - r * 1.0f, c.y - r * 1.5f, c.x, c.y - r * 0.45f)
+        cubicTo(c.x + r * 1.0f, c.y - r * 1.5f, c.x + r * 1.9f, c.y - r * 0.2f, c.x, c.y + r)
+        close()
+    }
+    drawPath(p, color)
+}
+
+/** ハイタッチ：手のところから、星が飛び散る */
+private fun DrawScope.drawBurst(rig: TomoshibiRig, t: Float, side: Float) {
+    val hand = if (side < 0) rig.handLeft else rig.handRight
+    val c = Offset(hand[0], -hand[1])
+    val spread = 1f - (1f - t) * (1f - t) * (1f - t)
+    val fade = 1f - t * t
+    drawCircle(GoldLight.copy(alpha = 0.8f * (1f - t)), 8f + 30f * spread, c, style = Stroke(5f * (1f - t)))
+    for (i in 0 until 9) {
+        val a = i * TWO_PI / 9 + 0.3f
+        val far = (if (i % 2 == 0) 50f else 34f) * spread + 6f
+        // 飛び散ってから、すこし落ちる
+        val p = c + Offset(cos(a) * far, sin(a) * far + 16f * t * t)
+        drawSparkle(p, (if (i % 2 == 0) 11f else 7f) * (1f - 0.5f * t), (if (i % 3 == 0) Cheek else if (i % 3 == 1) Gold else GoldLight).copy(alpha = fade))
+    }
 }
 
 private fun DrawScope.drawBody(sketch: TomoshibiSketch, level: Int, orbit: Float) {
@@ -190,9 +429,10 @@ private fun DrawScope.drawBody(sketch: TomoshibiSketch, level: Int, orbit: Float
 
 private fun DrawScope.drawFace(sketch: TomoshibiSketch, pose: TomoshibiPose, level: Int) {
     val rig = sketch.rig
-    // ほっぺ（Lv.3〜で輝く）
-    if (level >= 3) {
-        val alpha = if (level >= 4) 0.5f else 0.4f
+    // ほっぺ（Lv.3〜で輝く。なでられると、だれでも赤くなる）
+    val blush = (if (level >= 4) 0.5f else if (level >= 3) 0.4f else 0f) + 0.35f * pose.love
+    if (blush > 0.01f) {
+        val alpha = blush.coerceAtMost(0.8f)
         for (side in -1..1 step 2) {
             rig.placeOnFace(side * TomoshibiRig.CHEEK_DX + pose.lookX * 2.5f, TomoshibiRig.CHEEK_H + pose.lookY * 2f)
             val w = 17f * rig.facing.coerceAtMost(1f)
