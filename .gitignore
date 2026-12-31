@@ -13,6 +13,11 @@
 *.aab
 *.keystore
 *.jks
-# リリース署名鍵はリポジトリで管理する（Play 公開時は Secrets へ移行を推奨）
-!keystore/manalog-release.jks
+# 秘密鍵・署名設定はコミットしない
+/keystore/
+*.p12
+*.pfx
+*.pkcs12
+*.key
+*.pem
 .kotlin/

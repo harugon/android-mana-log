@@ -63,7 +63,7 @@
 
 ## CI / リリース（GitHub Actions）
 
-`.github/workflows/ci.yml` で、main への push・プルリクエストごと（と手動実行）に **単体テスト・画面テスト → Lint → 署名付きリリースAPK** を作成し、APK とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。プルリクエストでは、ビルドの設定・縮小の規則・部品の版・`.github` を変えたときだけリリースAPKを作り、縮小で端末内AIの部品が消えていないかを確かめます。作業ブランチへの push だけでは動きません。
+`.github/workflows/ci.yml` で、main への push・プルリクエストごと（と手動実行）に **単体テスト・画面テスト → Lint → 未署名リリースAPK** を作成し、検証専用の未署名APK（インストール不可）とテストレポート・スクリーンショットを Artifacts に保存します（リポジトリは読むだけ）。プルリクエストでは、ビルドの設定・縮小の規則・部品の版・`.github` を変えたときだけリリースAPKを作り、縮小で端末内AIの部品が消えていないかを確かめます。作業ブランチへの push だけでは動きません。
 
 リリース（GitHub Releases に APK・`SHA256SUMS.txt`・`update.json` を添付）は `.github/workflows/release.yml` が、次のいずれかで作成します。
 
@@ -93,9 +93,11 @@ versionName はタグ（または入力したバージョン）、versionCode �
 
 ### 署名鍵
 
-リリース署名鍵（`keystore/manalog-release.jks`）とパスワード（`keystore/keystore.properties`）はリポジトリで管理しています。リポジトリを読める人は誰でもこの鍵で署名できるため、**Google Play で公開する前に新しい鍵を作り、GitHub Secrets に移すことを推奨**します。環境変数 `RELEASE_STORE_FILE`・`RELEASE_STORE_PASSWORD`・`RELEASE_KEY_ALIAS`・`RELEASE_KEY_PASSWORD` を設定すると、そちらが優先されます。
+v1.4.11 で署名鍵をローテーションし、v1.4.12 で旧鍵の Lineage 権限をすべて無効化しました。旧鍵は公開済みとして扱い、再利用しません。未移行の端末の旧署名版は信頼せず、移行済みの端末は新鍵で更新を続けてください。
 
-証明書の SHA-256：`97:E1:3B:BB:05:C0:B6:51:40:7A:1B:DD:2A:59:C0:95:55:11:E3:C8:02:A7:7D:F1:EA:34:B9:DB:DE:4C:44:27`
+正式リリースは GitHub Actions の Secrets（`RELEASE_KEYSTORE_BASE64`・`RELEASE_STORE_PASSWORD`・`RELEASE_KEY_ALIAS`・`RELEASE_KEY_PASSWORD`）と Variables（`MANALOG_SIGNING_LINEAGE_BASE64`・`MANALOG_SIGNING_CERT_SHA256`）を利用して署名します。最終 Lineage を維持し、秘密鍵・パスワードはコミットしないでください。
+
+現在の証明書の SHA-256：`29:5D:F9:89:4D:6C:FC:CC:AB:EF:CB:87:B8:DC:55:69:0C:A8:DC:00:09:9F:CA:7B:AE:8E:33:9B:D0:73:3C:E5`
 
 ## 構成
 

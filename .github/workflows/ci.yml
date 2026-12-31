@@ -1,7 +1,7 @@
-# main への push・プルリクエストごとに、単体テスト・画面テスト → Lint → 署名付きリリース APK を作り、
+# main への push・プルリクエストごとに、単体テスト・画面テスト → Lint → 未署名リリース APK を作り、
 # プルリクエストでは、縮小やビルドの設定・部品の版を変えたときだけリリース APK も作って確かめる。
 # 作業ブランチへの push だけでは走らせない（Actions の無料分を節約するため）。
-# APK とテストレポート・スクリーンショットを Artifacts に保存する（保存容量の節約のため APK は3日、レポートは1日で消える）。
+# 未署名 APK とテストレポート・スクリーンショットを Artifacts に保存する（保存容量の節約のため APK は3日、レポートは1日で消える）。
 # GitHub Releases への公開は release.yml（main への push・v* タグ・手動実行）で行う。CI はリポジトリを読むだけ。
 name: CI
 
@@ -78,35 +78,41 @@ jobs:
       - name: Lint
         run: ./gradlew --no-daemon lintDebug
 
-      - name: リリースAPKをビルド（署名付き）
+      - name: リリースAPKをビルド（未署名）
         if: steps.release.outputs.build == 'true'
         env:
           # 未設定ならクラッシュ報告なしのビルドになる
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-        run: ./gradlew --no-daemon assembleRelease
+          # CI に本番の署名鍵は渡さない。
+          RELEASE_STORE_FILE: ${{ runner.temp }}/manalog-ci-unsigned-no-keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e "$RELEASE_STORE_FILE"
+          ./gradlew --no-daemon assembleRelease
+          test -f app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: 縮小で AI の部品が消えていないか確かめる
         if: steps.release.outputs.build == 'true'
-        run: python3 .github/ci/check_release_apk.py app/build/outputs/apk/release/app-release.apk
+        run: python3 .github/ci/check_release_apk.py app/build/outputs/apk/release/app-release-unsigned.apk
 
-      - name: 署名を確認
-        if: github.event_name != 'pull_request'
+      - name: 検証用の未署名APKを準備
+        if: github.event_name != 'pull_request' && steps.release.outputs.build == 'true'
         shell: bash
         run: |
-          APK=app/build/outputs/apk/release/app-release.apk
+          APK=app/build/outputs/apk/release/app-release-unsigned.apk
           test -f "$APK"
-          "${ANDROID_HOME}/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | head -5
           mkdir -p dist
-          cp "$APK" "dist/manalog-${{ steps.version.outputs.name }}.apk"
+          cp "$APK" "dist/manalog-${{ steps.version.outputs.name }}-unsigned.apk"
 
-      - name: APK をアップロード
-        if: github.event_name != 'pull_request'
+      - name: 未署名APKをアップロード
+        if: github.event_name != 'pull_request' && steps.release.outputs.build == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: manalog-apk-${{ steps.version.outputs.name }}
+          name: manalog-unsigned-apk-${{ steps.version.outputs.name }}
           path: dist/*.apk
           if-no-files-found: error
-          # 試すのは最新の APK だけなので短く残す（正式版は release.yml で Releases に載る）
+          # 検証専用（インストール不可）。正式署名済み APK は release.yml で Releases に載る
           retention-days: 3
 
       - name: テストレポート・スクリーンショットをアップロード

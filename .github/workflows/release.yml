@@ -124,7 +124,7 @@ jobs:
           # 未設定ならクラッシュ報告なしのビルドになる
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           # 現行 build.gradle.kts はこのパスが存在しない場合に署名しない。
-          # リポジトリ内の旧 keystore.properties より環境変数が優先される。
+          # 正式署名は後の apksigner ステップでのみ行う。
           RELEASE_STORE_FILE: ${{ runner.temp }}/manalog-unsigned-no-keystore
         run: |
           set -euo pipefail
@@ -139,7 +139,7 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          # 初回は lineage-transition.bin。実機移行後に lineage-final.bin へ切替。
+          # 実機移行済みのため、旧鍵の全権限を無効にした最終 Lineage を使う。
           SIGNING_LINEAGE_BASE64: ${{ vars.MANALOG_SIGNING_LINEAGE_BASE64 }}
         run: |
           set -euo pipefail

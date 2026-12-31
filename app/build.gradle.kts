@@ -9,12 +9,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// リリース署名：環境変数（GitHub Secrets など）があれば優先し、なければリポジトリ管理の keystore.properties を使う
-val keystoreProps = Properties().apply {
-    val f = rootProject.file("keystore/keystore.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-fun signingValue(env: String, key: String): String? = System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(key)
+// ローカルのリリース署名は環境変数のみ。GitHub Releases は apksigner で別途署名する。
+fun signingValue(env: String): String? = System.getenv(env)?.takeIf { it.isNotBlank() }
 
 // 自動アップデートの配信 Worker のベース URL（例: https://<Worker の名前>.<サブドメイン>.workers.dev）。この下の /manalog.json・/manalog.apk を使う。
 // CI では Variables の MANALOG_UPDATE_BASE_URL、手元では gradle プロパティ manalog.updateBaseUrl で渡す。
@@ -111,12 +107,12 @@ android {
 
     signingConfigs {
         create("release") {
-            val storePath = signingValue("RELEASE_STORE_FILE", "storeFile")
+            val storePath = signingValue("RELEASE_STORE_FILE")
             if (storePath != null) {
                 storeFile = rootProject.file(storePath)
-                storePassword = signingValue("RELEASE_STORE_PASSWORD", "storePassword")
-                keyAlias = signingValue("RELEASE_KEY_ALIAS", "keyAlias")
-                keyPassword = signingValue("RELEASE_KEY_PASSWORD", "keyPassword")
+                storePassword = signingValue("RELEASE_STORE_PASSWORD")
+                keyAlias = signingValue("RELEASE_KEY_ALIAS")
+                keyPassword = signingValue("RELEASE_KEY_PASSWORD")
             }
         }
     }
