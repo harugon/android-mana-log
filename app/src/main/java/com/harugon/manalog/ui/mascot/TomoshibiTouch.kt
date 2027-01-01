@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +26,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -50,16 +53,53 @@ class FingerTracker {
     private var until = 0L
     private var lastAt = SystemClock.uptimeMillis()
     private var pressed = false
+    private var downAt = Offset.Zero
+    private var scrolled = false
 
-    internal fun moved(to: Offset, down: Boolean) {
+    // 変わったばかりの数字や、出てきたばかりのボタンなど、指のほかに気になるところ
+    private var interest = Offset.Unspecified
+    private var interestUntil = 0L
+
+    // 返事のボタンの場所と、その持ち主
+    private var answer = Offset.Unspecified
+    private var answerOwner: Any? = null
+
+    internal fun moved(to: Offset, down: Boolean, slop: Float = Float.MAX_VALUE) {
         position = to
+        if (down && !pressed) {
+            downAt = to
+            scrolled = false
+        } else if ((to - downAt).getDistance() > slop) scrolled = true
         pressed = down
         stir()
         until = if (down) Long.MAX_VALUE else SystemClock.uptimeMillis() + LINGER_MILLIS
     }
 
-    /** いま気にしている指の位置（画面の座標）。離してしばらくたつと null */
-    internal fun seen(): Offset? = position.takeIf { it != Offset.Unspecified && SystemClock.uptimeMillis() < until }
+    /** いま気にしている場所（画面の座標）。指が先で、なければ、画面の中で変わったところ。しばらくたつと null */
+    internal fun seen(): Offset? {
+        val now = SystemClock.uptimeMillis()
+        return position.takeIf { it != Offset.Unspecified && now < until } ?: interest.takeIf { it != Offset.Unspecified && now < interestUntil }
+    }
+
+    /** [at]（画面の座標）で何かが変わった。しばらくそちらを見る */
+    internal fun notice(at: Offset) {
+        interest = at
+        interestUntil = SystemClock.uptimeMillis() + INTEREST_MILLIS
+    }
+
+    /** 返事のボタンの場所。ないときは null */
+    internal val answerAt: Offset? get() = answer.takeIf { it != Offset.Unspecified }
+
+    internal fun answers(owner: Any, at: Offset) {
+        answerOwner = owner
+        answer = at
+    }
+
+    internal fun answered(owner: Any) {
+        if (answerOwner !== owner) return
+        answerOwner = null
+        answer = Offset.Unspecified
+    }
 
     /** 画面を開いた・さわったなど、使っていることがわかったとき */
     internal fun stir() {
@@ -67,11 +107,13 @@ class FingerTracker {
     }
 
     /** どのくらいさわられていないか。アプリのどの画面でも同じ一匹の様子になるよう、画面をまたいで数える */
-    internal fun idleness(): Idleness = if (pressed) Idleness.AWAKE else Idleness.of(SystemClock.uptimeMillis() - lastAt)
+    internal fun idleness(pace: Idleness.Pace): Idleness =
+        if (pressed) Idleness.AWAKE else Idleness.of(SystemClock.uptimeMillis() - lastAt, pace, scrolled)
 
     private companion object {
         /** 指を離したあとも、しばらくそちらを見ている */
-        const val LINGER_MILLIS = 800L
+        const val LINGER_MILLIS = 1_200L
+        const val INTEREST_MILLIS = 1_500L
     }
 }
 
@@ -96,12 +138,35 @@ fun FingerArea(content: @Composable () -> Unit) {
                     awaitPointerEventScope {
                         while (true) {
                             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: continue
-                            finger.moved(origin[0] + change.position, change.pressed)
+                            finger.moved(origin[0] + change.position, change.pressed, viewConfiguration.touchSlop)
                         }
                     }
                 },
         ) { content() }
     }
+}
+
+/** [key] が変わると、どこにいるともしびも、しばらくここを見る（伸びた進捗や、選びなおした日など） */
+@Composable
+fun Modifier.tomoshibiNotices(key: Any?): Modifier {
+    val finger = LocalFinger.current ?: return this
+    val at = remember { arrayOf(Offset.Unspecified) }
+    val first = remember { arrayOf(key) }
+    LaunchedEffect(key) {
+        if (key == first[0]) return@LaunchedEffect
+        first[0] = key
+        if (at[0] != Offset.Unspecified) finger.notice(at[0])
+    }
+    return onGloballyPositioned { if (!it.boundsInWindow().isEmpty) at[0] = it.boundsInWindow().center else at[0] = Offset.Unspecified }
+}
+
+/** ここに返事のボタンがある。返事を待つともしびが、ときどきこちらを見る */
+@Composable
+internal fun Modifier.tomoshibiAwaits(): Modifier {
+    val finger = LocalFinger.current ?: return this
+    val owner = remember { Any() }
+    DisposableEffect(finger) { onDispose { finger.answered(owner) } }
+    return onGloballyPositioned { finger.answers(owner, it.boundsInWindow().center) }
 }
 
 /** ともしびの動きを、画面の部品の外から扱うためのもの */
@@ -134,16 +199,21 @@ class TomoshibiController internal constructor(mood: MascotMood, level: Int) {
         return Offset((window.x - origin.x - side / 2) / u, (origin.y + side * TOMOSHIBI_GROUND - window.y) / u)
     }
 
-    /** 指のほうを見る。近いほどしっかり向く */
+    /** 指や、画面の中で変わったところを見る。近いほどしっかり向く。返事のボタンの向きも覚えておく */
     internal fun follow(finger: FingerTracker?) {
-        val at = finger?.seen()
-        if (at == null || side <= 0f) return motion.unwatch()
-        val p = toBody(at)
-        val dx = p.x - motion.pose.shift
-        val dy = p.y - motion.pose.lift - TomoshibiRig.EYE_H
+        if (side <= 0f) return motion.unwatch()
+        finger?.answerAt?.let { at -> fromEyes(at).let { motion.answerAt(it.x, it.y) } }
+        val at = finger?.seen() ?: return motion.unwatch()
+        val (dx, dy) = fromEyes(at)
         val far = sqrt(dx * dx + dy * dy) / LOOK_DISTANCE
         val k = 1f / (LOOK_DISTANCE * sqrt(1f + far * far))
         motion.watch(dx * k, dy * k)
+    }
+
+    /** 目から見た [window] の向きと遠さ（右・上が正） */
+    private fun fromEyes(window: Offset): Offset {
+        val p = toBody(window)
+        return Offset(p.x - motion.pose.shift, p.y - motion.pose.lift - TomoshibiRig.EYE_H)
     }
 
     /** 登場する。描き始める前に最初の姿にしておくので、いつもの姿が一瞬見えることはない */

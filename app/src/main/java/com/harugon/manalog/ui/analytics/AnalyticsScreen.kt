@@ -81,6 +81,7 @@ import com.harugon.manalog.ui.common.StatTile
 import com.harugon.manalog.ui.mascot.ChartGuide
 import com.harugon.manalog.ui.mascot.MascotReplies
 import com.harugon.manalog.ui.mascot.ScreenMascot
+import com.harugon.manalog.ui.mascot.tomoshibiNotices
 import com.harugon.manalog.ui.groups.GroupColors
 import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.theme.LocalStatusColors
@@ -141,7 +142,7 @@ fun AnalyticsScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit = {}) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column {
-                ScreenMascot(ScreenTalk.Place.ANALYTICS, s, opening = ChartInsights.INVITE.takeIf { insights.isNotEmpty() }, away = now != null)
+                ScreenMascot(ScreenTalk.Place.ANALYTICS, s, opening = ChartInsights.INVITE.takeIf { insights.isNotEmpty() }, asks = insights.isNotEmpty(), away = now != null)
                 if (insights.isNotEmpty() && now == null) MascotReplies("見せて", onYes = { show(0) }, Modifier.align(Alignment.End))
             }
             WeeklyReviewCard(s.weeklyReview)
@@ -243,7 +244,7 @@ private fun SevenDaysCard(s: StatsBundle, focus: LocalDate?, guide: @Composable 
     val canGoBack = s.setupDate?.let { start > it } ?: false
     val title = if (weeksAgo == 0) "過去7日間" else "${weeksAgo}週前の7日間"
     SectionCard(
-        modifier,
+        modifier.tomoshibiNotices(weeksAgo),
         title = title,
         icon = Icons.Rounded.BarChart,
         action = {

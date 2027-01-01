@@ -56,6 +56,7 @@ import com.harugon.manalog.ui.forest.GrowthCelebrationDialog
 import com.harugon.manalog.ui.mascot.ConfettiOverlay
 import com.harugon.manalog.ui.mascot.MascotCard
 import com.harugon.manalog.ui.mascot.TomoshibiDay
+import com.harugon.manalog.ui.mascot.tomoshibiNotices
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -227,7 +228,7 @@ fun HomeScreen(
                     )
                 }
                 // 今日の状況（進み具合・連続達成）
-                TodayHeroCard(s, onOpenDetail = { onOpenDay(s.calc.today) })
+                TodayHeroCard(s, onOpenDetail = { onOpenDay(s.calc.today) }, Modifier.tomoshibiNotices(s.today.totalSeconds / 60))
                 // 次にやることを1つだけ、すぐ下に
                 val measuring = system.usageGranted
                 val start = remember(s, measuring) {
@@ -334,7 +335,8 @@ private fun MascotSection(
                 level = level,
                 animate = growthPrefs.animation,
                 habit = life.habit,
-                nap = day.mayNap,
+                pace = HomeLife.pace(scene),
+                asks = reply.help != null,
             )
             HelpReplies(reply)
         }

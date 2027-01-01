@@ -241,4 +241,62 @@ class TomoshibiTravelTest {
         traveler.leave(top)
         assertTrue("片づいても、行き先は変わらない", traveler.trip!!.to === home)
     }
+
+    // ---- 居場所のない画面へ行くとき ----
+
+    @Test
+    fun runsOutToTheNearestEdgeAndComesBackFromThere() {
+        for ((x, side) in listOf(100f to -1f, 700f to 1f)) {
+            val traveler = TomoshibiTraveler()
+            val timer = seat("timer", x, 300f)
+            traveler.settle(timer, width)
+            traveler.depart(timer, width)
+            val out = traveler.trip!!
+            assertTrue(out.leaving && timer.empty)
+            assertEquals("近いほうの端へ", side, traveler.walkOf(timer), 0f)
+            assertEquals(timer.at, out.at)
+            var last = out.at.x
+            repeat(30) {
+                out.elapsed += out.seconds / 30
+                assertTrue("戻ったりしない", (out.at.x - last) * side >= 0f)
+                last = out.at.x
+            }
+            assertTrue("画面の外まで出る", if (side < 0) out.at.x <= -timer.side else out.at.x >= width)
+            traveler.arrived(out)
+            assertTrue("戻ってくるまで、もとの居場所は空けておく", traveler.trip == null && timer.empty)
+            traveler.leave(timer)
+
+            val again = seat("timer", x, 300f)
+            traveler.settle(again, width)
+            val back = traveler.trip!!
+            assertTrue("同じ端から歩いて帰ってくる", back.walking && !back.leaving && back.direction == -side)
+            traveler.arrived(back)
+            assertFalse(again.empty)
+        }
+    }
+
+    @Test
+    fun turnsBackWhenTheNextScreenTurnsOutToHaveASeat() {
+        val traveler = TomoshibiTraveler()
+        val home = seat("home", 700f, 300f)
+        val day = seat("day", 50f, 300f)
+        traveler.settle(home, width)
+        traveler.depart(home, width)
+        traveler.trip!!.elapsed = 0.25f
+        val halfway = traveler.trip!!.at
+        traveler.settle(day, width)
+        val trip = traveler.trip!!
+        assertFalse(trip.leaving)
+        assertEquals("走っていたところから向かう", halfway, trip.from)
+    }
+
+    @Test
+    fun staysWhereAnotherOneAppears() {
+        val traveler = TomoshibiTraveler()
+        val timer = seat("timer", 700f, 300f)
+        traveler.settle(timer, width)
+        traveler.elsewhere++
+        traveler.depart(timer, width)
+        assertNull("「できた！」画面では、そちらのともしびが出迎える", traveler.trip)
+    }
 }

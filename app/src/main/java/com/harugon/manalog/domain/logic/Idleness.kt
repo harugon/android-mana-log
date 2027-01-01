@@ -12,15 +12,32 @@ enum class Idleness {
     NAPPING,
     ;
 
-    companion object {
-        // 端末の画面が自動で消えるまで（多くは30秒〜1分）に見られる長さにする
-        const val BORED_MILLIS = 12_000L
-        const val NAP_MILLIS = 25_000L
+    /**
+     * 眺め始める・うとうとし始めるまでの時間。さわっていないだけで、画面は読まれていることがあるので、状況によって変える。
+     */
+    enum class Pace(val boredMillis: Long, val napMillis: Long) {
+        /** ホームなど：ともしびと過ごしているところ */
+        HOME(15_000, 45_000),
 
-        fun of(untouchedMillis: Long): Idleness = when {
-            untouchedMillis >= NAP_MILLIS -> NAPPING
-            untouchedMillis >= BORED_MILLIS -> BORED
-            else -> AWAKE
+        /** 夜：眠くなるのが、すこし早い */
+        EVENING(12_000, 30_000),
+
+        /** グラフや設定など、文章や数字を読む画面。スクロールしたあとも。読むじゃまをせず、めったに眠らない */
+        READING(45_000, 120_000),
+
+        /** いっしょに勉強している・案内している：眠らない */
+        NEVER(Long.MAX_VALUE, Long.MAX_VALUE),
+    }
+
+    companion object {
+        /** @param scrolled 最後にしたのがスクロール（続きを読んでいるとみなす） */
+        fun of(untouchedMillis: Long, pace: Pace = Pace.HOME, scrolled: Boolean = false): Idleness {
+            val p = if (scrolled && pace != Pace.NEVER) Pace.READING else pace
+            return when {
+                untouchedMillis >= p.napMillis -> NAPPING
+                untouchedMillis >= p.boredMillis -> BORED
+                else -> AWAKE
+            }
         }
     }
 }

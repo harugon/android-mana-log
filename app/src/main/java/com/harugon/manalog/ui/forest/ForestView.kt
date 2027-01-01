@@ -185,6 +185,7 @@ fun ForestView(
                 animate = !still,
                 walk = { frame().walk },
                 look = { frame().look },
+                seat = true,
                 speech = shown,
             )
         }

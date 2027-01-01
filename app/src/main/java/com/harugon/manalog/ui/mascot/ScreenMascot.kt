@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.harugon.manalog.domain.logic.HomeLife
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.ScreenTalk
 import com.harugon.manalog.domain.model.DayStatus
@@ -28,11 +29,12 @@ private val SCREEN_MASCOT = 100.dp
 /**
  * 各画面のいちばん上で出迎えるともしび。タップで別のひとこと、続けてタップでくすぐったがる
  * @param opening 最初に話すこと（null のときは、その画面のひとこと）
+ * @param asks [opening] に返事ができる（「見せて」のボタンがある）
  * @param away 同じ画面の別の場所（グラフの横など）へ出向いている
  */
 @Composable
-fun ScreenMascot(place: ScreenTalk.Place, s: StatsBundle, modifier: Modifier = Modifier, opening: String? = null, away: Boolean = false) {
-    ScreenMascot(s, screenMood(s), modifier, along = true, away = away) { taps ->
+fun ScreenMascot(place: ScreenTalk.Place, s: StatsBundle, modifier: Modifier = Modifier, opening: String? = null, asks: Boolean = false, away: Boolean = false) {
+    ScreenMascot(s, screenMood(s), modifier, along = true, away = away, asks = asks && !away) { taps ->
         when {
             away -> ScreenTalk.AWAY
             opening == null -> ScreenTalk.line(place, taps)
@@ -53,7 +55,7 @@ private const val GREETING_MILLIS = 6_000L
  */
 @Composable
 internal fun MascotReplies(yes: String, onYes: () -> Unit, modifier: Modifier = Modifier, no: String? = null, onNo: () -> Unit = {}) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.tomoshibiAwaits(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (no != null) TextButton(onClick = onNo) { Text(no, maxLines = 1) }
         FilledTonalButton(onClick = onYes, contentPadding = ButtonDefaults.SmallContentPadding) { Text(yes, maxLines = 1) }
     }
@@ -66,7 +68,7 @@ fun DayMascot(status: DayStatus, learned: Boolean, s: StatsBundle, modifier: Mod
 }
 
 @Composable
-private fun ScreenMascot(s: StatsBundle, mood: MascotMood, modifier: Modifier, along: Boolean, away: Boolean = false, line: (Int) -> String) {
+private fun ScreenMascot(s: StatsBundle, mood: MascotMood, modifier: Modifier, along: Boolean, away: Boolean = false, asks: Boolean = false, line: (Int) -> String) {
     var taps by rememberSaveable { mutableIntStateOf(0) }
     val day = LocalTomoshibiDay.current.takeIf { along }
     // まずはこちらを見て出迎え、話し終えたら、ホームでしていたことの続きに戻る
@@ -87,7 +89,9 @@ private fun ScreenMascot(s: StatsBundle, mood: MascotMood, modifier: Modifier, a
         animate = s.snapshot.settings.growth.animation,
         size = SCREEN_MASCOT,
         habit = day?.along.takeIf { settled },
-        nap = day?.mayNap != false,
+        pace = HomeLife.pace(day?.scene, reading = true),
         away = away,
+        // タップされて別の話をしているあいだは、返事を待たない
+        asks = asks && taps == 0,
     )
 }

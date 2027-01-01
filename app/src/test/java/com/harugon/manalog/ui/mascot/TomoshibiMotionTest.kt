@@ -1,6 +1,8 @@
 package com.harugon.manalog.ui.mascot
 
+import com.harugon.manalog.domain.logic.Bond
 import com.harugon.manalog.domain.logic.Idleness
+import com.harugon.manalog.domain.logic.Manner
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import org.junit.Assert.assertEquals
@@ -590,6 +592,125 @@ class TomoshibiMotionTest {
         }
         assertEquals("めくったページの続きから", home.pose.propPhase, next.pose.propPhase, 0.02f)
         assertTrue(home.pose.propPhase > 0.5f)
+    }
+
+    /** 話しかけられてから、返事を待ち、日常に戻るまでを通しで動かす */
+    private fun conversation(seed: Int, bond: Bond = Bond.FRIEND, each: (phase: String, TomoshibiMotion) -> Unit) {
+        val motion = TomoshibiMotion(MascotMood.CHEER, seed)
+        motion.bond = bond
+        motion.habit = MascotHabit.READ
+        motion.answerAt(0.6f, -0.8f)
+        fun run(phase: String, seconds: Float) = repeat((seconds / frame).toInt()) {
+            motion.advance(frame)
+            each(phase, motion)
+        }
+        run("日常", 4f)
+        motion.poke()
+        run("気づく", Manner.NOTICE_MILLIS / 1000f + 0.03f)
+        motion.ponder()
+        run("考える", Manner.thinkMillis(asks = true) / 1000f)
+        motion.tell(14, Manner.Gesture.ASK)
+        motion.waiting = true
+        run("待つ", 12f)
+        motion.waiting = false
+        run("戻る", 6f)
+    }
+
+    @Test
+    fun conversationFlowsFromNoticingToDailyLife() {
+        for (seed in 1..4) {
+            val seen = HashSet<String>()
+            var last: TomoshibiPose? = null
+            conversation(seed) { phase, motion ->
+                val p = motion.pose
+                when (phase) {
+                    "日常" -> if (p.prop == TomoshibiProp.BOOK && p.propScale > 0.9f) seen += "本を読む"
+                    "気づく" -> if (p.lift > 5f) seen += "小さく跳ねる"
+                    "考える" -> if (p.lookY > 0.6f) seen += "上を見て考える"
+                    "待つ" -> {
+                        if (p.far < -0.12f && p.propScale < 0.05f) seen += "本を置いて近づく"
+                        if (p.lookX > 0.35f && p.lookY < -0.5f) seen += "ボタンを見る"
+                        if (abs(p.lookX) < 0.1f && abs(p.lookY) < 0.3f) seen += "こちらを見る"
+                        assertTrue("待っているあいだは眠らない", p.snooze < 0.01f)
+                    }
+                }
+                last = p
+            }
+            assertEquals(
+                "seed=$seed",
+                setOf("本を読む", "小さく跳ねる", "上を見て考える", "本を置いて近づく", "ボタンを見る", "こちらを見る"), seen,
+            )
+            assertTrue("読書に戻る", last!!.prop == TomoshibiProp.BOOK && last!!.propScale > 0.9f)
+            assertEquals("もとの場所へ下がる", 0f, last!!.far, 0.01f)
+        }
+    }
+
+    @Test
+    fun conversationNeverJumpsOrBreaksTheOutline() {
+        val rig = TomoshibiRig()
+        for (bond in Bond.entries) for (seed in 1..3) {
+            var last: FloatArray? = null
+            conversation(seed, bond) { phase, motion ->
+                val pose = motion.pose
+                rig.solve(pose)
+                val now = rig.body.x.map { it + pose.shift }.toFloatArray() + rig.body.y.map { it + pose.lift }.toFloatArray()
+                last?.let { before ->
+                    val n = rig.body.size
+                    for (i in 0 until n) {
+                        val d = hypot(now[i] - before[i], now[i + n] - before[i + n])
+                        assertTrue("$bond seed=$seed $phase 点$i が1コマで $d 動いた", d < 20f)
+                    }
+                }
+                last = now
+                assertFalse("$phase で輪郭が交わった", crosses(rig.body.x, rig.body.y))
+            }
+        }
+    }
+
+    @Test
+    fun gesturesWaitForLandingAndKeepOutOfTheWay() {
+        // 跳んでいるあいだは、身振りで空中の姿勢を崩さない
+        val flying = TomoshibiMotion(MascotMood.IDLE, seed = 1)
+        flying.leap(3f)
+        repeat(15) { flying.advance(frame) }
+        assertTrue(flying.busy)
+        val lift = flying.pose.lift
+        flying.tell(10, Manner.Gesture.CHEER)
+        flying.advance(frame)
+        assertTrue("跳び続ける", flying.pose.lift > lift * 0.7f)
+        repeat(40) { flying.advance(frame) }
+        assertFalse(flying.busy)
+
+        // 集中しているとき・眠っているときは、身振りをしない
+        for (quiet in listOf(TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true }, TomoshibiMotion(MascotMood.SLEEPY, seed = 1))) {
+            repeat(30) { quiet.advance(frame) }
+            quiet.ponder()
+            quiet.tell(10, Manner.Gesture.CHEER)
+            quiet.waiting = true
+            repeat(60) {
+                quiet.advance(frame)
+                assertTrue(quiet.pose.lift < 1f && quiet.pose.armRight < 0f && quiet.pose.far > -0.01f)
+            }
+        }
+    }
+
+    @Test
+    fun eyesMoveBeforeTheBodyWhenNoticing() {
+        val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1)
+        repeat(240) { motion.advance(frame) }
+        // 合間のしぐさと重ならないところから始める
+        var guard = 0
+        while (motion.pose.armRight > -35f && guard++ < 600) motion.advance(frame)
+        val before = motion.pose
+        motion.watch(0.9f, 0f)
+        var eyes = -1
+        var body = -1
+        repeat(60) {
+            motion.advance(frame)
+            if (eyes < 0 && motion.pose.lookX > 0.5f) eyes = it
+            if (body < 0 && motion.pose.turn - before.turn > 0.17f) body = it
+        }
+        assertTrue("目が先（$eyes）、体があと（$body）", eyes in 0 until body)
     }
 
     @Test

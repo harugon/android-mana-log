@@ -56,6 +56,7 @@ import com.harugon.manalog.ui.mascot.Tomoshibi
 import com.harugon.manalog.ui.mascot.TOMOSHIBI_SPAN
 import com.harugon.manalog.ui.mascot.mascotSemantics
 import com.harugon.manalog.ui.mascot.rememberMascotChat
+import com.harugon.manalog.ui.mascot.rememberTelling
 import com.harugon.manalog.ui.mascot.rememberTomoshibiController
 import com.harugon.manalog.ui.mascot.tomoshibiScale
 import com.harugon.manalog.ui.mascot.tomoshibiTouch
@@ -118,6 +119,7 @@ internal fun TomoshibiStage(
     val controller = rememberTomoshibiController(cheer.mood, growth.level.level)
     val chat = rememberMascotChat(controller, cheer.mood, animate, onTap)
     val shown = chat.reaction ?: cheer.message
+    val telling = rememberTelling(controller, shown, chat.still, asks = reply.help != null && chat.reaction == null, quick = chat.reaction != null)
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = MaterialTheme.shapes.extraLargeIncreased,
@@ -147,10 +149,12 @@ internal fun TomoshibiStage(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 SpeechBubble(
-                    shown,
+                    telling.text,
                     cheer.aiGenerated && chat.reaction == null,
                     Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp).widthIn(max = 420.dp).heightIn(min = BUBBLE_ROOM).wrapContentHeight(Alignment.Bottom),
                     below = true,
+                    room = shown,
+                    voice = telling.voice,
                 )
                 Tomoshibi(
                     mood = cheer.mood,
@@ -163,10 +167,9 @@ internal fun TomoshibiStage(
                     habit = life.habit,
                     radiance = life.radiance,
                     roam = if (life.scene == HomeLife.Scene.STROLL || life.scene == HomeLife.Scene.MORNING) room else 0f,
-                    speech = shown,
                     onLand = { chat.touch(MascotTouch.LAND) },
                     seat = true,
-                    nap = HomeLife.mayNap(life.scene),
+                    pace = HomeLife.pace(life.scene),
                     controller = controller,
                 )
             }
@@ -206,7 +209,8 @@ internal fun TomoshibiCompactCard(
             animate = animate,
             size = 112.dp,
             habit = life.habit,
-            nap = HomeLife.mayNap(life.scene),
+            pace = HomeLife.pace(life.scene),
+            asks = reply.help != null,
         )
         HelpReplies(reply)
         Spacer(Modifier.height(12.dp))

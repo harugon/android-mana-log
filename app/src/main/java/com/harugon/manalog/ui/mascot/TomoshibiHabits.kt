@@ -255,6 +255,9 @@ internal object TouchActs {
     const val LEAP_AT = 0.12f
     const val LEAP_FLIGHT = 0.46f
 
+    /** 着地して、つぶれた体が戻ったころ */
+    const val LANDED = LEAP_AT + LEAP_FLIGHT + 0.03f
+
     /** 別の場所へ、ぴょーんと跳び移る */
     val LEAP = Act(
         1.1f, listOf(Hop(LEAP_AT, LEAP_FLIGHT, 74f)),

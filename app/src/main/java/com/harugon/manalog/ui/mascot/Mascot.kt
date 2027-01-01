@@ -46,6 +46,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.boundsInWindow
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.harugon.manalog.domain.logic.Bond
 import com.harugon.manalog.domain.logic.Idleness
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
@@ -101,7 +103,7 @@ import kotlin.random.Random
  * @param seat true のとき、この画面のともしびの居場所として扱う。画面を切り替えると、前の画面の居場所から移ってくる（[TravelLayer]）
  * @param guest 同じ画面の中で、案内のために出向いている居場所（[seat] と合わせて使う）。なくなると、もとの居場所へ跳んで戻る
  * @param point 指さす方向（右・上が正）。null のときは指ささない
- * @param nap しばらく画面にさわられないとき、まわりを眺めたり、うとうとしたりする
+ * @param pace しばらく画面にさわられないとき、どのくらいでまわりを眺めたり、うとうとしたりするか
  * @param speech 話しているひとこと。変わると口を動かす
  * @param animate false のときは静止画として描く（設定・アニメーション削減時）
  * @param calm true のときは、息とまばたきだけにする（集中しているときに気が散らないように）
@@ -128,7 +130,7 @@ fun Tomoshibi(
     seat: Boolean = false,
     guest: Boolean = false,
     point: Offset? = null,
-    nap: Boolean = true,
+    pace: Idleness.Pace = Idleness.Pace.HOME,
     controller: TomoshibiController = rememberTomoshibiController(mood, level),
     previewPose: TomoshibiPose? = null,
 ) {
@@ -141,18 +143,23 @@ fun Tomoshibi(
     val screen = LocalLifecycleOwner.current
     val place = remember(traveler, screen, controller) { traveler?.let { Seat(controller, screen, guest) } }
     val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat()
-    if (traveler != null && place != null) DisposableEffect(traveler, place) { onDispose { traveler.leave(place) } }
+    if (traveler != null && place != null) {
+        DisposableEffect(traveler, place) { onDispose { traveler.leave(place) } }
+        LaunchedEffect(traveler, place) { traveler.watch(place, screen.lifecycle, windowWidth) }
+    }
     val currentWalk by rememberUpdatedState(walk)
     val currentLook by rememberUpdatedState(look)
     val currentRadiance by rememberUpdatedState(radiance)
     val currentLand by rememberUpdatedState(onLand)
 
-    LaunchedEffect(still, inView, mood, level, calm, habit, roam, point, nap, if (still) radiance else 0f) {
+    val bond = LocalTomoshibiDay.current?.bond ?: Bond.FRIEND
+    LaunchedEffect(still, inView, mood, level, calm, habit, roam, point, pace, bond, if (still) radiance else 0f) {
         motion.mood = mood
         motion.level = level
         motion.calm = calm
         motion.habit = habit
         motion.roam = roam
+        motion.bond = bond
         if (point != null) motion.point(point.x, point.y) else motion.unpoint()
         controller.brisk = false
         if (still || !motion.started) {
@@ -170,7 +177,7 @@ fun Tomoshibi(
                     motion.walk = currentWalk() + if (traveler != null && place != null) traveler.walkOf(place) else 0f
                     motion.look = currentLook()
                     motion.radiance = currentRadiance
-                    motion.idleness = if (nap && finger != null) finger.idleness() else Idleness.AWAKE
+                    motion.idleness = finger?.idleness(pace) ?: Idleness.AWAKE
                     controller.follow(finger)
                     val landings = motion.landings
                     motion.advance(elapsed / 1e9f)
@@ -387,6 +394,7 @@ internal fun Modifier.mascotSemantics(line: String, tapLabel: String, chat: Masc
  * なでる・押さえる・持ち上げる・転がす・ハイタッチにも応える（[tomoshibiTouch]）。
  * @param calm 自分からは大きく動かない（[Tomoshibi] の calm）
  * @param away ほかの場所へ出向いていて、ここにはいない（吹き出しだけを残す）
+ * @param asks 何かを聞いていて、返事のボタンがそばにある
  */
 @Composable
 fun MascotCard(
@@ -402,12 +410,14 @@ fun MascotCard(
     tapLabel: String = "別のひとことを聞く",
     calm: Boolean = false,
     habit: MascotHabit? = null,
-    nap: Boolean = true,
+    pace: Idleness.Pace = Idleness.Pace.HOME,
     away: Boolean = false,
+    asks: Boolean = false,
 ) {
     val controller = rememberTomoshibiController(mood, level)
     val chat = rememberMascotChat(controller, mood, animate, onTap)
     val shown = chat.reaction ?: message
+    val telling = rememberTelling(controller, shown, chat.still, asks && chat.reaction == null, quick = chat.reaction != null || away, calm)
     Row(
         modifier
             .fillMaxWidth()
@@ -429,14 +439,13 @@ fun MascotCard(
             animate = animate,
             calm = calm,
             habit = habit,
-            nap = nap,
-            speech = shown,
+            pace = pace,
             onLand = { chat.touch(MascotTouch.LAND) },
             seat = true,
             controller = controller,
         )
         Spacer(Modifier.width(4.dp))
-        SpeechBubble(shown, aiGenerated && chat.reaction == null, Modifier.weight(1f))
+        SpeechBubble(telling.text, aiGenerated && chat.reaction == null, Modifier.weight(1f), room = shown, voice = telling.voice)
     }
 }
 
@@ -446,12 +455,30 @@ internal val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.St
 /**
  * @param below true のとき、しっぽを下に付ける（ともしびの頭の上に出す吹き出し）
  * @param tail [below] のときの、しっぽの横の位置（-1=左端、0=真ん中、1=右端）
+ * @param room これから話す文。「…」と考えているあいだも、この文のぶんの広さを空けておく（下のカードが動かないように）
+ * @param voice 大きさ（0=出ていない、1=ふつう）。しっぽの先からふくらむ
  */
 @Composable
-fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier, below: Boolean = false, tail: Float = 0f) {
+fun SpeechBubble(
+    message: String,
+    aiGenerated: Boolean,
+    modifier: Modifier = Modifier,
+    below: Boolean = false,
+    tail: Float = 0f,
+    room: String = message,
+    voice: () -> Float = { 1f },
+) {
     val accents = LocalAccentColors.current
     val bubble = accents.bubble
-    Box(modifier) {
+    Box(
+        modifier.graphicsLayer {
+            val v = voice()
+            alpha = (v * 2f).coerceIn(0f, 1f)
+            scaleX = 0.6f + 0.4f * v
+            scaleY = 0.6f + 0.4f * v
+            transformOrigin = if (below) TransformOrigin((tail + 1) / 2, 1f) else TransformOrigin(0f, 0.5f)
+        },
+    ) {
         // しっぽ：先が丸く、ともしびのほうへふわっと曲がる形
         if (below) {
             Canvas(Modifier.size(24.dp, 14.dp).align(BiasAlignment(tail, 1f))) {
@@ -485,16 +512,20 @@ fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Mod
             modifier = if (below) Modifier.padding(bottom = 11.dp) else Modifier.padding(start = 12.dp).fillMaxWidth(),
         ) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = if (below) 10.dp else 14.dp)) {
-                AnimatedContent(
-                    targetState = message,
-                    transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut() },
-                    label = "cheer",
-                ) { text ->
-                    Text(text, style = MaterialTheme.typography.bodyLarge.copy(lineBreak = PhraseLineBreak))
+                val style = MaterialTheme.typography.bodyLarge.copy(lineBreak = PhraseLineBreak)
+                Box {
+                    Text(room, Modifier.alpha(0f).clearAndSetSemantics { }, style = style)
+                    AnimatedContent(
+                        targetState = message,
+                        transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut() },
+                        label = "cheer",
+                    ) { text ->
+                        Text(text, style = style)
+                    }
                 }
                 if (aiGenerated) {
                     Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.alpha(if (message == room) 1f else 0f), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(4.dp))
                         Text("Gemini Nano（端末内）が作ったひとこと", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)

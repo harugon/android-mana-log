@@ -82,6 +82,7 @@ import com.harugon.manalog.ui.common.rememberReducedMotion
 import com.harugon.manalog.ui.mascot.ConfettiOverlay
 import com.harugon.manalog.ui.mascot.PhraseLineBreak
 import com.harugon.manalog.ui.mascot.Tomoshibi
+import com.harugon.manalog.ui.mascot.TomoshibiAppearsHere
 import com.harugon.manalog.ui.theme.LocalAccentColors
 import com.harugon.manalog.ui.theme.LocalStatusColors
 import kotlinx.coroutines.flow.first
@@ -122,6 +123,7 @@ fun RecordDoneScreen(vm: MainViewModel, onClose: () -> Unit) {
 internal fun RecordDoneContent(recap: StudyRecap, animate: Boolean, onClose: () -> Unit) {
     // 画面を回転したときは、演出を繰り返さない
     var played by rememberSaveable { mutableStateOf(false) }
+    TomoshibiAppearsHere()
     val still = rememberReducedMotion() || !animate || remember { played }
     val clock = remember { Animatable(if (still) Beat.END else 0f) }
     val scope = rememberCoroutineScope()

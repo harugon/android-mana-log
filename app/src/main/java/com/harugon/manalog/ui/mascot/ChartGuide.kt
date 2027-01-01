@@ -14,7 +14,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
+import com.harugon.manalog.domain.logic.Idleness
 import com.harugon.manalog.domain.logic.MascotMood
+import com.harugon.manalog.ui.common.rememberReducedMotion
 
 private val GUIDE = 88.dp
 
@@ -35,9 +37,12 @@ internal fun ChartGuide(line: String, target: Float, last: Boolean, level: Int, 
         val right = at > width / 2
         val aside = ASIDE * tomoshibiScale(level)
         val center = (if (right) at - aside else at + aside).coerceIn(GUIDE / 2, width - GUIDE / 2)
+        // 跳んできて、着地してから話し始める。「次へ」のあとは、考えこまずに続きを話す
+        val controller = rememberTomoshibiController(MascotMood.IDLE, level)
+        val telling = rememberTelling(controller, line, still = rememberReducedMotion() || !animate, quick = true)
         Column {
             SpeechBubble(
-                line,
+                telling.text,
                 aiGenerated = false,
                 Modifier.fillMaxWidth().clearAndSetSemantics {
                     contentDescription = "ともしび：$line"
@@ -45,6 +50,8 @@ internal fun ChartGuide(line: String, target: Float, last: Boolean, level: Int, 
                 },
                 below = true,
                 tail = (center - TAIL / 2) / (width - TAIL) * 2 - 1,
+                room = line,
+                voice = telling.voice,
             )
             Box(Modifier.fillMaxWidth()) {
                 Tomoshibi(
@@ -54,10 +61,10 @@ internal fun ChartGuide(line: String, target: Float, last: Boolean, level: Int, 
                     size = GUIDE,
                     level = level,
                     animate = animate,
-                    speech = line,
                     seat = true,
                     guest = true,
-                    nap = false,
+                    pace = Idleness.Pace.NEVER,
+                    controller = controller,
                     point = Offset(if (right) 1f else -1f, -0.9f),
                 )
                 MascotReplies(

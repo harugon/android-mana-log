@@ -2,6 +2,7 @@ package com.harugon.manalog.ui.mascot
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import com.harugon.manalog.domain.logic.Bond
 import com.harugon.manalog.domain.logic.HomeLife
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
@@ -21,9 +22,8 @@ internal data class TomoshibiDay(
     val atHome: MascotHabit?,
     /** ほかの画面での過ごし方 */
     val along: MascotHabit?,
+    val bond: Bond,
 ) {
-    val mayNap: Boolean get() = HomeLife.mayNap(scene)
-
     companion object {
         fun of(s: StatsBundle, mood: MascotMood, timer: StudyTimerState?): TomoshibiDay {
             val timing = TimerCheer.scene(timer?.let { StudyTimer.normalize(it, s.now).first })
@@ -33,6 +33,7 @@ internal data class TomoshibiDay(
                 scene = scene,
                 atHome = if (scene == HomeLife.Scene.TOGETHER) studying else HomeLife.habit(scene),
                 along = HomeLife.along(scene, studying),
+                bond = Bond.of(s.memories.daysTogether),
             )
         }
     }

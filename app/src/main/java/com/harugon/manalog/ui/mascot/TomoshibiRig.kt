@@ -97,7 +97,7 @@ data class TomoshibiPose(
     val shift: Float = 0f,
     /** 転がったときの回転（度、右へ転がると正）。おなかの真ん中を軸に回る */
     val roll: Float = 0f,
-    /** 遠さ（0=いつもの場所、1=奥にいて小さい） */
+    /** 遠さ（0=いつもの場所、1=奥にいて小さい、負=手前に出て大きい） */
     val far: Float = 0f,
     /** 腕を体の前に回している度合い（物を持つとき。0=体の横） */
     val hold: Float = 0f,
