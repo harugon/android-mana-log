@@ -377,7 +377,7 @@ object ErrorCodes {
         FEATURE_NOT_FOUND ->
             "AICoreが設定を取得し終えていないようです。ネットにつないだまま数分〜数時間おいてから、もう一度調べてください。端末の再起動で早まることがあります"
         BINDING_FAILURE -> "AICoreに接続できませんでした。AICoreの更新を確かめて、端末を再起動してから、もう一度調べてください"
-        CLIENT_UNAVAILABLE -> "まなログの中のAIの部品を起動できませんでした。端末ではなく、アプリの不具合かもしれません"
+        CLIENT_UNAVAILABLE -> "ともしびログの中のAIの部品を起動できませんでした。端末ではなく、アプリの不具合かもしれません"
         UNKNOWN -> "予想していないエラーが起きました"
         DOWNLOAD_FAILED -> "AIモデルの取得に失敗しました。ネットワークにつないで、しばらくしてから開き直してください"
         EMPTY_RESPONSE -> "AIの返事が空でした"

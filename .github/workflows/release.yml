@@ -223,7 +223,7 @@ jobs:
         run: |
           tag="v${VERSION_NAME}"
           cat > notes.md <<'NOTES'
-          ## まなログ v__VERSION__
+          ## ともしびログ v__VERSION__
 
           Android 17（API 37）以上の端末にインストールできます。
           下の APK をダウンロードし、端末で開いてインストールしてください（「提供元不明のアプリ」の許可が必要です）。
@@ -232,7 +232,7 @@ jobs:
           sed -i "s/__VERSION__/${VERSION_NAME}/g" notes.md
           assets=(dist/*.apk dist/SHA256SUMS.txt dist/update.json)
           gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --draft \
-            --title "まなログ ${tag}" --notes-file notes.md --generate-notes
+            --title "ともしびログ ${tag}" --notes-file notes.md --generate-notes
           count=$(gh release view "$tag" --json assets --jq '.assets | length')
           if [ "$count" -ne "${#assets[@]}" ]; then
             echo "::error::添付が ${#assets[@]} 個のはずが $count 個しかないため、下書きのままにします"; exit 1

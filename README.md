@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/hero/hero-dark.svg">
-  <img src="docs/hero/hero-light.svg" width="100%" alt="まなログ — 今日も、少しだけ前へ。炎のキャラクター「ともしび」が、花を咲かせ灯りをともしながら森の道を歩き、ゴールの旗で喜ぶ。">
+  <img src="docs/hero/hero-light.svg" width="100%" alt="ともしびログ — 今日も、少しだけ前へ。炎のキャラクター「ともしび」が、花を咲かせ灯りをともしながら森の道を歩き、ゴールの旗で喜ぶ。">
 </picture>
 
-# まなログ（ManaLog）
+# ともしびログ（Tomoshibi Log）
 
 学習アプリを使った時間を自動で記録し、応援キャラクター「ともしび」と一緒に学習を習慣にする Android アプリです。
 
@@ -108,7 +108,7 @@ app/src/main/java/com/harugon/manalog/
 
 ## ディスクレーマー
 
-本アプリは個人利用を目的とした独立した開発プロジェクトであり、同名の学習サービスとは一切関係ありません。
+本アプリは個人利用を目的とした独立した開発プロジェクトであり、旧名称「まなログ」と同名の学習サービスとは一切関係ありません。
 
 ## 書体
 

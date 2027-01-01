@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1280 440" role="img" aria-labelledby="t d">
-<title id="t">まなログ — 今日も、少しだけ前へ。</title>
+<title id="t">ともしびログ — 今日も、少しだけ前へ。</title>
 <desc id="d">炎のキャラクター「ともしび」が森の道を歩き、通ったあとに花が咲いて灯りがともる。ゴールの旗に着くと、跳びはねて喜ぶ。</desc>
 <style>
 @keyframes near{0%{transform:translateX(0px)}1.25%{transform:translateX(-1.4px)}2.5%{transform:translateX(-9.78px)}3.75%{transform:translateX(-28.3px)}5.62%{transform:translateX(-71.64px)}62.5%{transform:translateX(-1520.4px)}64.06%{transform:translateX(-1558.02px)}65.62%{transform:translateX(-1585.07px)}67.19%{transform:translateX(-1597.82px)}68.75%{transform:translateX(-1600px)}100%{transform:translateX(-1600px)}}

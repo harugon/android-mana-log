@@ -127,7 +127,7 @@ fun UpdateSection(m: UpdateManager) {
         if (hasToken) "登録してあります。押すと入れ替え・削除ができます" else "未登録です。配信サーバーがトークンを求める場合だけ登録してください",
     ) { showTokenDialog = true }
     if (!canInstall) {
-        LinkRow("更新のインストールを許可する", "「この提供元のアプリを許可」をオンにすると、まなログが自分の新しい版を入れられます") {
+        LinkRow("更新のインストールを許可する", "「この提供元のアプリを許可」をオンにすると、ともしびログが自分の新しい版を入れられます") {
             context.startActivity(m.unknownSourcesSettingsIntent())
         }
     }
@@ -250,7 +250,7 @@ private fun errorText(e: UpdateError?): String = when (e) {
     UpdateError.STORAGE -> "空き容量が足りないため、更新をダウンロードできません"
     UpdateError.VERIFICATION -> "ダウンロードしたファイルが確認に通らなかったため、消しました"
     UpdateError.INSTALL -> "更新を入れられませんでした"
-    UpdateError.PERMISSION -> "まなログには更新を入れる許可がありません"
+    UpdateError.PERMISSION -> "ともしびログには更新を入れる許可がありません"
     UpdateError.UNKNOWN, null -> "更新に失敗しました"
 }
 

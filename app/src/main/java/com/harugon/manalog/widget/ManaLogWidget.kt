@@ -157,7 +157,7 @@ object WidgetUpdater {
         }
     }
 
-    private fun description(d: WidgetData) = "まなログ。${d.streak}日連続。今日 ${d.todaySeconds / 60}分、目標 ${d.goalSeconds / 60}分。${statusText(d)}"
+    private fun description(d: WidgetData) = "ともしびログ。${d.streak}日連続。今日 ${d.todaySeconds / 60}分、目標 ${d.goalSeconds / 60}分。${statusText(d)}"
 
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         context, 31,

@@ -234,7 +234,7 @@ private fun WelcomeStep(consent: Boolean, onConsent: (Boolean) -> Unit) {
                 Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(168.dp))
             }
             Spacer(Modifier.height(16.dp))
-            Text("まなログ", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("ともしびログ", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("今日も、少しだけ前へ。", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         }
         var greeting by rememberSaveable { mutableIntStateOf(0) }
@@ -294,7 +294,7 @@ private fun UsageStep(granted: Boolean, onOpenSettings: () -> Unit) {
         )
         StepTitle(
             "使用状況へのアクセス",
-            "学習アプリの利用時間を自動で記録するには、Androidの設定で「まなログ」に使用状況へのアクセスを許可してください。\n\n設定画面が開いたら一覧から「まなログ」を選び、許可をオンにして戻ってきてください。",
+            "学習アプリの利用時間を自動で記録するには、Androidの設定で「ともしびログ」に使用状況へのアクセスを許可してください。\n\n設定画面が開いたら一覧から「ともしびログ」を選び、許可をオンにして戻ってきてください。",
         )
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (granted) {

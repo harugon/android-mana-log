@@ -22,7 +22,7 @@ class UpdateCheckerTest {
         size: Long? = 100,
     ) = UpdateJson(
         appId = "manalog",
-        name = "まなログ",
+        name = "ともしびログ",
         packageName = pkg,
         versionName = "1.4.0",
         versionCode = code,
@@ -97,7 +97,7 @@ class UpdateCheckerTest {
 
     @Test fun workerResponseIsParsed() {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-        val body = """{"appId":"manalog","name":"まなログ","packageName":"com.harugon.manalog.app","versionName":"1.4.0","versionCode":1012,
+        val body = """{"appId":"manalog","name":"ともしびログ","packageName":"com.harugon.manalog.app","versionName":"1.4.0","versionCode":1012,
             |"releaseTag":"v1.4.0","downloadUrl":"$base/manalog.apk","apkAssetName":"manalog-1.4.0.apk","sizeBytes":100,"sha256":null,
             |"signingCertificateSha256":null,"minSdk":37,"targetSdk":37,"publishedAt":null,"releaseNotes":""}""".trimMargin()
         val parsed = json.decodeFromString(UpdateJson.serializer(), body)
