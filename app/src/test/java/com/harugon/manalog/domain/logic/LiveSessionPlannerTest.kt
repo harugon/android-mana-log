@@ -18,8 +18,8 @@ class LiveSessionPlannerTest {
         assertNull(p.end)
         assertTrue(p.running)
         assertEquals(240L, p.remainingSeconds)
-        // 残り4分 + 1分後に再判定
-        assertEquals(5 * min, p.nextCheckDelayMillis)
+        // 「あと4分」が「あと3分」に変わるときに、ともしびを進める
+        assertEquals(min + 2_000, p.nextCheckDelayMillis)
     }
 
     @Test
@@ -46,6 +46,16 @@ class LiveSessionPlannerTest {
         assertTrue(p.running)
         assertEquals(300L, p.nextState!!.lastTotalSeconds)
         assertEquals(start + 40 * min, p.nextState!!.lastProgressAt)
+    }
+
+    @Test
+    fun checksLessOftenWhenNotSureTheStudyGoesOn() {
+        // 開いてすぐは、まだ利用時間に表れていなくても進める
+        assertEquals(min + 2_000, LiveSessionPlanner.plan(state(), start + min, 0, 600, hasOpenSession = false).nextCheckDelayMillis)
+        // しばらく増えていなければ、ほかのことをしているかもしれない
+        val p = LiveSessionPlanner.plan(state(lastTotal = 120), start + 10 * min, 120, 600, hasOpenSession = false)
+        assertTrue(p.running)
+        assertEquals(5 * min, p.nextCheckDelayMillis)
     }
 
     @Test

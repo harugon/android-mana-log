@@ -161,13 +161,13 @@ class AppScreenshotTest {
             assertEquals(360L, calc.day(calc.today).totalSeconds)
         }
 
-        // 学習セッション（Live Update：MetricStyle の昇格通知）
+        // 学習セッション（Live Update：ProgressStyle の昇格通知）
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         runBlocking { assertTrue("学習セッションを開始できること", app.container.liveSession.start("com.ichi2.anki")) }
         val nm = app.getSystemService(android.app.NotificationManager::class.java)
         val live = org.robolectric.Shadows.shadowOf(nm).getNotification(com.harugon.manalog.notification.LiveSessionNotifier.ID_LIVE)
         assertTrue("Live Update が投稿されること", live != null)
-        assertEquals("android.app.Notification\$MetricStyle", live.extras.getString(android.app.Notification.EXTRA_TEMPLATE))
+        assertEquals("android.app.Notification\$ProgressStyle", live.extras.getString(android.app.Notification.EXTRA_TEMPLATE))
         assertTrue(live.isRequestPromotedOngoing)
         assertTrue(live.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
         assertTrue(live.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString().startsWith("学習中"))
@@ -220,7 +220,7 @@ class AppScreenshotTest {
         assertTrue("タイマーの Live Update が投稿されること", timerNotification != null)
         assertEquals("android.app.Notification\$MetricStyle", timerNotification.extras.getString(android.app.Notification.EXTRA_TEMPLATE))
         assertTrue(timerNotification.isRequestPromotedOngoing)
-        assertEquals("集中中：英語", timerNotification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString())
+        assertEquals("集中中", timerNotification.extras.getCharSequence(android.app.Notification.EXTRA_SUB_TEXT).toString())
         val alarms = org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
         assertTrue("集中の終わりにアラームを予約すること", alarms.scheduledAlarms.isNotEmpty())
         renderNotification(app, timerNotification, "42_timer_live_update")
@@ -368,7 +368,9 @@ class AppScreenshotTest {
             val parent = android.widget.FrameLayout(app)
             val view = rv.apply(app, parent)
             val d = app.resources.displayMetrics.density
-            save(drawView(view, (380 * d).toInt(), (150 * d).toInt()), name)
+            val width = (380 * d).toInt()
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.UNSPECIFIED)
+            save(drawView(view, width, view.measuredHeight), name)
         }.onFailure { println("通知の描画をスキップ: $it") }
     }
 

@@ -67,9 +67,8 @@ class StudyTimerNotifier(private val context: Context) {
     /**
      * 動いている（一時停止中を含む）タイマーの通知。
      * @param subject 教科名（なしは null）
-     * @param level ともしびのレベル（通知に添える姿）
      */
-    fun showRunning(state: StudyTimerState, subject: String?, level: Int, now: Long) {
+    fun showRunning(state: StudyTimerState, subject: String?, now: Long) {
         val running = state.isRunning
         val remaining = state.remaining(now)
         val inBreak = state.phase == TimerPhase.BREAK
@@ -87,10 +86,11 @@ class StudyTimerNotifier(private val context: Context) {
                 Duration.ofMillis(remaining), Notification.Metric.TimeDifference.FORMAT_CHRONOMETER,
             )
         }
+        val every = state.config.longBreakEvery
         val clockLabel = when {
-            inBreak -> "休憩"
-            remaining == null -> "経過"
-            else -> "残り"
+            inBreak -> "休憩終了まで"
+            remaining == null -> "経過時間"
+            else -> "残り時間"
         }
         val style = Notification.MetricStyle()
             .addMetric(
@@ -99,31 +99,35 @@ class StudyTimerNotifier(private val context: Context) {
                     if (inBreak) Notification.SEMANTIC_STYLE_SAFE else Notification.SEMANTIC_STYLE_INFO,
                 )
             )
-            .addMetric(Notification.Metric(Notification.Metric.FixedText(subject ?: "なし"), "教科"))
-        if (state.mode == TimerMode.POMODORO) {
-            style.addMetric(Notification.Metric(Notification.Metric.FixedInt(state.round, "回"), "集中"))
-        } else {
-            style.addMetric(Notification.Metric(Notification.Metric.FixedInt((state.focusMillis(now) / 60_000).toInt(), "分"), "集中"))
+        val focused = Notification.Metric(Notification.Metric.FixedInt((state.focusMillis(now) / 60_000).toInt(), "分"), "集中済み")
+        when {
+            inBreak -> style.addMetric(focused)
+                .addMetric(Notification.Metric(Notification.Metric.FixedText("${state.round + 1}回目"), "次の集中"))
+            state.mode == TimerMode.POMODORO -> style.addMetric(subjectMetric(subject))
+                .addMetric(Notification.Metric(Notification.Metric.FixedText("${state.round % every + 1} / ${every}回"), "集中"))
+            else -> style.addMetric(subjectMetric(subject)).addMetric(focused)
         }
-        style.setCriticalMetric(0)
+        style.setCriticalMetric(0) // ステータスバーのチップには時計を出す
 
-        val title = when {
-            state.isWaitingFocus && state.round > 0 -> "休憩おわり：次の集中をはじめよう"
-            !running -> "一時停止中" + (subject?.let { "：$it" } ?: "")
-            inBreak -> "休憩中"
-            else -> "集中中" + (subject?.let { "：$it" } ?: "")
+        // MetricStyle は大きなアイコンも本文も表示しない。昇格するとタイトルの代わりに時計が出るので、状態は見出しの行（subText）にも書く。
+        // タイトルも見出しの行に並ぶので、切れないように7文字までにする
+        val (title, status) = when {
+            state.isWaitingFocus && state.round > 0 -> "次も一緒に！" to "休憩おわり"
+            !running -> "待ってるね" to "一時停止中"
+            inBreak && state.round % every == 0 -> "ゆっくり休もう" to "長い休憩"
+            inBreak -> "少し休憩しよう" to "休憩中"
+            else -> "集中しよう" to "集中中"
         }
-        val text = when (state.mode) {
-            TimerMode.STOPWATCH -> "ストップウォッチ"
-            TimerMode.COUNTDOWN -> "タイマー ${state.config.countdownMinutes}分"
-            TimerMode.POMODORO -> "ポモドーロ ${state.round + if (inBreak) 0 else 1}回目"
+        val icon = when {
+            !running -> R.drawable.ic_stat_pause
+            inBreak -> R.drawable.ic_stat_break
+            else -> R.drawable.ic_stat_focus
         }
         val builder = Notification.Builder(context, CHANNEL_RUNNING)
-            .setSmallIcon(R.drawable.ic_stat_manalog)
-            .setLargeIcon(MascotIcon.bitmap(level, if (running && !inBreak) MascotMood.CHEER else MascotMood.IDLE))
+            .setSmallIcon(icon)
             .setColor(context.getColor(R.color.brand_green))
             .setContentTitle(title)
-            .setContentText(text)
+            .setSubText(status)
             .setStyle(style)
             .setOngoing(true)
             .setRequestPromotedOngoing(true)
@@ -138,6 +142,8 @@ class StudyTimerNotifier(private val context: Context) {
         builder.addAction(action("終了して記録", StudyTimerReceiver.ACTION_FINISH, 34))
         notifySafely(ID_RUNNING, builder.build())
     }
+
+    private fun subjectMetric(subject: String?) = Notification.Metric(Notification.Metric.FixedText(subject ?: "なし"), "教科")
 
     /** フェーズの切り替わりを音とバイブで知らせる */
     fun alert(event: TimerEvent, state: StudyTimerState, subject: String?, level: Int) {

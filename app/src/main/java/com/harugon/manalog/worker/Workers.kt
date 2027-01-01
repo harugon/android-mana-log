@@ -9,6 +9,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.harugon.manalog.ManaLogApp
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 /** 定期取得と通知判断（原則15分間隔。実行時刻の厳密性は保証しない） */
@@ -29,11 +31,15 @@ class SnoozeWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 }
 
-/** 学習セッション（Live Update）の再判定。目標到達の見込み時刻ごろに実行する */
+/**
+ * 学習セッション（Live Update）の再判定。「あと○分」の表示が変わるころに実行する。
+ * 処理の途中で次の予約（または終了時の取り消し）をすると、実行中のこの Work 自身も取り消される。
+ * 達成を伝えた記録が残らず、あとで同じ達成をもう一度知らせることのないように、最後まで実行する。
+ */
 class LiveCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as ManaLogApp).container
-        return runCatching { container.syncUseCase.sync() }
+        return runCatching { withContext(NonCancellable) { container.syncUseCase.sync() } }
             .fold(onSuccess = { Result.success() }, onFailure = { Result.retry() })
     }
 }

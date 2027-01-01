@@ -6,18 +6,17 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.provider.Settings
-import android.text.SpannableString
-import android.text.Spanned
 import com.harugon.manalog.MainActivity
 import com.harugon.manalog.R
+import com.harugon.manalog.domain.logic.LiveRoad
 import com.harugon.manalog.domain.logic.MascotMood
-import java.time.Duration
-import java.time.Instant
 
 /**
- * 学習セッションの Live Update（Android 16 の昇格通知 + Android 17 の MetricStyle / セマンティックカラー）。
+ * 学習セッションの Live Update（昇格通知）。目標への道のりを ProgressStyle で見せる。
+ * 時計が主役の勉強タイマーは MetricStyle を使う（[StudyTimerNotifier]）。
  */
 class LiveSessionNotifier(private val context: Context) {
 
@@ -41,50 +40,37 @@ class LiveSessionNotifier(private val context: Context) {
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /**
+     * 学習ロード：ともしびが、今日の目標（ゴールの旗）へ向かって進む。
+     * 残り時間は見出しの行とステータスバーのチップで、更新を待たずに減っていく。
+     * @param subject 教科（なければアプリ名）
+     */
     fun showRunning(
-        appName: String?,
+        subject: String?,
         running: Boolean,
         remainingSeconds: Long,
         todaySeconds: Long,
-        streakDays: Int,
+        startedAt: Long,
         now: Long,
         launchIntent: Intent?,
         level: Int,
     ) {
-        val countdown = if (running) {
-            Notification.Metric.TimeDifference.forTimer(
-                Instant.ofEpochMilli(now + remainingSeconds * 1000),
-                Notification.Metric.TimeDifference.FORMAT_CHRONOMETER,
-            )
-        } else {
-            Notification.Metric.TimeDifference.forPausedTimer(
-                Duration.ofSeconds(remainingSeconds),
-                Notification.Metric.TimeDifference.FORMAT_CHRONOMETER,
-            )
-        }
-        val style = Notification.MetricStyle()
-            .addMetric(Notification.Metric(countdown, "目標まで", Notification.SEMANTIC_STYLE_CAUTION))
-            .addMetric(Notification.Metric(Notification.Metric.FixedInt((todaySeconds / 60).toInt(), "分"), "今日"))
-            .addMetric(Notification.Metric(Notification.Metric.FixedInt(streakDays, "日"), "連続"))
-            .setCriticalMetric(0) // ステータスバーのチップには残り時間を出す
-
-        val remainingMin = ((remainingSeconds + 59) / 60).coerceAtLeast(1)
-        val text = if (running) {
-            semantic("あと${remainingMin}分で今日の目標達成", Notification.SEMANTIC_STYLE_CAUTION)
-        } else {
-            semantic("一時停止中・学習アプリを開くと再開します", Notification.SEMANTIC_STYLE_INFO)
-        }
-        val title = when {
-            !running -> "学習セッション（一時停止中）"
-            appName != null -> "学習中：$appName"
-            else -> "学習中"
-        }
+        val road = LiveRoad.of(running, todaySeconds, remainingSeconds, sinceStartMillis = now - startedAt)
+        val green = context.getColor(R.color.brand_green)
+        val style = Notification.ProgressStyle()
+            .setStyledByProgress(true)
+            .setProgress(road.position)
+            .setProgressSegments(listOf(Notification.ProgressStyle.Segment(LiveRoad.LENGTH).setColor(green)))
+            .setProgressPoints(LiveRoad.MILESTONES.map { Notification.ProgressStyle.Point(it).setColor(context.getColor(R.color.brand_orange)) })
+            .setProgressTrackerIcon(Icon.createWithBitmap(MascotIcon.tracker(level, road.scene)))
+            .setProgressEndIcon(Icon.createWithResource(context, R.drawable.ic_goal_flag))
         val builder = Notification.Builder(context, CHANNEL_LIVE)
-            .setSmallIcon(R.drawable.ic_stat_manalog)
-            .setLargeIcon(MascotIcon.bitmap(level, if (running) MascotMood.CHEER else MascotMood.IDLE))
-            .setColor(context.getColor(R.color.brand_green))
-            .setContentTitle(title)
-            .setContentText(text)
+            .setSmallIcon(if (running) R.drawable.ic_stat_focus else R.drawable.ic_stat_pause)
+            .setLargeIcon(MascotIcon.bitmap(level, road.scene))
+            .setColor(green)
+            .setContentTitle(road.title)
+            .setContentText(road.text)
+            .setSubText(subject)
             .setStyle(style)
             .setOngoing(true)
             .setRequestPromotedOngoing(true)
@@ -92,40 +78,43 @@ class LiveSessionNotifier(private val context: Context) {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setContentIntent(contentIntent(launchIntent))
             .setDeleteIntent(receiverIntent(LiveSessionReceiver.ACTION_DISMISSED, 21))
-            .addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(context, R.drawable.ic_stat_manalog),
-                    "終了",
-                    receiverIntent(LiveSessionReceiver.ACTION_STOP, 22),
-                ).build()
-            )
+        if (running) {
+            builder.setWhen(now + remainingSeconds * 1000).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+        } else {
+            builder.setShowWhen(false).setShortCriticalText("ひと休み")
+        }
+        if (launchIntent != null) builder.addAction(action("学習に戻る", contentIntent(launchIntent)))
+        builder.addAction(action("終了", receiverIntent(LiveSessionReceiver.ACTION_STOP, 22)))
         notifySafely(builder.build())
     }
 
-    fun showAchieved(todaySeconds: Long, streakDays: Int, milestone: Int?, level: Int) {
-        val style = Notification.MetricStyle()
-            .addMetric(Notification.Metric(Notification.Metric.FixedInt((todaySeconds / 60).toInt(), "分"), "今日", Notification.SEMANTIC_STYLE_SAFE))
-            .addMetric(Notification.Metric(Notification.Metric.FixedInt(streakDays, "日"), "連続", Notification.SEMANTIC_STYLE_SAFE))
+    /** ゴール。育てた森で喜ぶ、ともしびの絵でお祝いする（Live Update ではなく、ふつうの通知） */
+    fun showAchieved(todaySeconds: Long, streakDays: Int, milestone: Int?, level: Int, picture: Bitmap?) {
         val title = if (milestone != null) "${milestone}日間の学習達成！" else "今日の目標達成！"
+        val text = "今日は${todaySeconds / 60}分、${streakDays}日連続だよ。一緒にゴールできたね！"
         // ライブ表示のチャンネルは音も振動もないので、達成のお知らせとして届ける
         val builder = Notification.Builder(context, NotificationHelper.CHANNEL_ACHIEVEMENT)
             .setSmallIcon(R.drawable.ic_stat_manalog)
             .setLargeIcon(MascotIcon.bitmap(level, MascotMood.CELEBRATE))
             .setColor(context.getColor(R.color.brand_green))
             .setContentTitle(title)
-            .setContentText(semantic("おめでとう！今日も少しだけ前へ進めました。", Notification.SEMANTIC_STYLE_SAFE))
-            .setStyle(style)
+            .setContentText(text)
             .setAutoCancel(true)
             .setTimeoutAfter(30 * 60_000L)
             .setContentIntent(contentIntent(null))
+        if (picture != null) {
+            builder.setStyle(
+                Notification.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Icon?).setSummaryText(text)
+                    .setContentDescription(NotificationHelper.PICTURE_DESCRIPTION),
+            )
+        }
         notifySafely(builder.build())
     }
 
     fun cancel() = nm.cancel(ID_LIVE)
 
-    private fun semantic(text: String, style: Int): CharSequence = SpannableString(text).apply {
-        setSpan(Notification.createSemanticStyleAnnotation(style), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    }
+    private fun action(label: String, intent: PendingIntent): Notification.Action =
+        Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_stat_manalog), label, intent).build()
 
     private fun notifySafely(n: Notification) {
         try {
