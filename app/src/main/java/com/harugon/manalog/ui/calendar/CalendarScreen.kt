@@ -64,6 +64,7 @@ import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.StatTile
 import com.harugon.manalog.ui.common.dayCellColors
 import com.harugon.manalog.ui.mascot.ScreenMascot
+import com.harugon.manalog.ui.mascot.tomoshibiNotices
 import com.harugon.manalog.ui.theme.LocalStatusColors
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -95,7 +96,7 @@ fun CalendarScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit) {
                 Text(
                     "${month.year}年${month.monthValue}月",
                     style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f).semantics { heading() },
+                    modifier = Modifier.weight(1f).tomoshibiNotices(month).semantics { heading() },
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 IconButton(onClick = { monthText = month.plusMonths(1).toString() }, enabled = month < currentMonth) {

@@ -7,15 +7,19 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.harugon.manalog.MainActivity
 import com.harugon.manalog.R
+import com.harugon.manalog.data.repository.DataSnapshot
+import com.harugon.manalog.domain.logic.GrowthCalculator
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.NotificationType
 import com.harugon.manalog.domain.logic.PlannedNotification
 import com.harugon.manalog.haptics.HapticPlayer
+import com.harugon.manalog.ui.forest.ForestScenes
 
 class NotificationHelper(private val context: Context) {
 
@@ -46,8 +50,9 @@ class NotificationHelper(private val context: Context) {
     /**
      * @param launchIntent 未達通知のタップ先（登録済み対象アプリ）。null の場合はアプリ選択画面へ。
      * @param level ともしびのレベル（通知に添える姿）
+     * @param picture お祝いの大きな絵（[celebration]）
      */
-    fun show(planned: PlannedNotification, launchIntent: Intent?, level: Int) {
+    fun show(planned: PlannedNotification, launchIntent: Intent?, level: Int, picture: Bitmap? = null) {
         if (!hasPermission()) return
         val isAchievement = planned.type == NotificationType.ACHIEVEMENT
         val contentIntent = if (isAchievement) {
@@ -66,6 +71,12 @@ class NotificationHelper(private val context: Context) {
             .setAutoCancel(true)
             .setCategory(if (isAchievement) NotificationCompat.CATEGORY_STATUS else NotificationCompat.CATEGORY_REMINDER)
 
+        if (picture != null) {
+            builder.setStyle(
+                NotificationCompat.BigPictureStyle().bigPicture(picture).bigLargeIcon(null as Bitmap?)
+                    .setSummaryText(planned.text).setContentDescription(PICTURE_DESCRIPTION),
+            )
+        }
         if (!isAchievement) {
             builder.addAction(0, "学習する", studyIntent(launchIntent, requestCode = 12))
             val snooze = PendingIntent.getBroadcast(
@@ -81,6 +92,12 @@ class NotificationHelper(private val context: Context) {
             // 通知権限が直前に取り消された場合
         }
     }
+
+    /** 目標達成のお祝いに添える、いまの森で喜ぶともしびの絵。描けなくても、通知は出す */
+    fun celebration(snapshot: DataSnapshot, now: Long): Bitmap? = runCatching {
+        val growth = GrowthCalculator.compute(snapshot.toStatsInput(now))
+        MascotIcon.celebration(ForestScenes.of(growth, snapshot.settings.growth, now), growth.level.level)
+    }.getOrNull()
 
     private fun studyIntent(launchIntent: Intent?, requestCode: Int): PendingIntent =
         if (launchIntent != null) {
@@ -104,6 +121,7 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_REMINDER = "reminder"
         const val CHANNEL_ACHIEVEMENT = "achievement_v2"
         private const val OLD_CHANNEL_ACHIEVEMENT = "achievement"
+        const val PICTURE_DESCRIPTION = "森で喜んでいる、ともしび"
         const val ID_REMINDER = 1001
         const val ID_ACHIEVEMENT = 1002
     }

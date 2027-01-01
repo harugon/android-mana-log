@@ -88,7 +88,7 @@ internal val QUICK_START_MINUTES = listOf(5, 10, 25)
  * 開いてすぐに今日の状況がわかるようにする。タップで今日の内訳へ。
  */
 @Composable
-internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
+internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit, modifier: Modifier = Modifier) {
     val today = s.today
     val scheme = MaterialTheme.colorScheme
     val progress = if (today.achieved) 1f else (today.totalSeconds.toFloat() / today.progressGoalSeconds.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -103,7 +103,7 @@ internal fun TodayHeroCard(s: StatsBundle, onOpenDetail: () -> Unit) {
     // 主役のカードは Expressive のいちばん大きな角丸で、ほかのカードより一段やわらかく
     val shape = MaterialTheme.shapes.extraLargeIncreased
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(shape)
             .background(heroBrush())

@@ -35,6 +35,11 @@ data class StatsInput(
     }
 }
 
+/** ある日の集計と、その日までの連続達成日数 */
+data class HistoryDay(val stats: DayStats, val run: Int) {
+    val date: LocalDate get() = stats.date
+}
+
 /**
  * 日次集計・ストリーク計算（仕様 5.2 / 6）。
  *
@@ -183,25 +188,11 @@ class StatsCalculator(private val input: StatsInput) {
         if (start == null || start > today) {
             return StreakSummary(0, 0, 0, 0, 0, 0, hasPendingDay = false, consecutiveMissedDays = 0)
         }
-        val all = days(start, today)
-        var longest = 0
-        var longestBeforeToday = 0
-        var run = 0
-        var achievedDays = 0
-        var totalSeconds = 0L
-        for (d in all) {
-            totalSeconds += d.totalSeconds
-            when (effect(d)) {
-                Effect.COUNT -> {
-                    run++
-                    achievedDays++
-                }
-                Effect.KEEP, Effect.PENDING -> Unit
-                Effect.BREAK -> run = 0
-            }
-            longest = maxOf(longest, run)
-            if (d.date < today) longestBeforeToday = longest
-        }
+        val all = history()
+        val longest = all.maxOf { it.run }
+        val longestBeforeToday = all.filter { it.date < today }.maxOfOrNull { it.run } ?: 0
+        val achievedDays = all.count { it.stats.achieved }
+        val totalSeconds = all.sumOf { it.stats.totalSeconds }
 
         val todayStats = day(today)
         var before = 0
@@ -237,6 +228,20 @@ class StatsCalculator(private val input: StatsInput) {
             hasPendingDay = pending,
             consecutiveMissedDays = missed,
         )
+    }
+
+    /** 利用を始めた日から今日までの、日ごとの集計と、その日までの連続達成日数（古い順） */
+    fun history(): List<HistoryDay> {
+        val start = setupDate ?: return emptyList()
+        var run = 0
+        return days(start, today).map { d ->
+            when (effect(d)) {
+                Effect.COUNT -> run++
+                Effect.KEEP, Effect.PENDING -> Unit
+                Effect.BREAK -> run = 0
+            }
+            HistoryDay(d, run)
+        }
     }
 
     /**

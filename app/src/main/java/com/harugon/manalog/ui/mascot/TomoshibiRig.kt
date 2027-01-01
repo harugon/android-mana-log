@@ -97,7 +97,7 @@ data class TomoshibiPose(
     val shift: Float = 0f,
     /** 転がったときの回転（度、右へ転がると正）。おなかの真ん中を軸に回る */
     val roll: Float = 0f,
-    /** 遠さ（0=いつもの場所、1=奥にいて小さい） */
+    /** 遠さ（0=いつもの場所、1=奥にいて小さい、負=手前に出て大きい） */
     val far: Float = 0f,
     /** 腕を体の前に回している度合い（物を持つとき。0=体の横） */
     val hold: Float = 0f,
@@ -107,6 +107,9 @@ data class TomoshibiPose(
     val prop: TomoshibiProp = TomoshibiProp.NONE,
     val propScale: Float = 0f,
     val propPhase: Float = 0f,
+    /** 指し棒の伸び（0=持っていない。負=左手、正=右手）と、棒の角度（度。0=真横、正=上） */
+    val stick: Float = 0f,
+    val stickAngle: Float = -45f,
     /** うれしくてハートが出る度合い */
     val love: Float = 0f,
     /** ハイタッチの星が広がる進み具合（0=なし）と、手の側（-1=左、1=右） */

@@ -1,6 +1,8 @@
 package com.harugon.manalog.ui.home
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.harugon.manalog.domain.logic.HomeLife
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotTouch
+import com.harugon.manalog.domain.logic.TomoshibiAgent
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.CheerUi
 import com.harugon.manalog.ui.common.SectionCard
@@ -47,11 +50,13 @@ import com.harugon.manalog.ui.forest.GrowthProgress
 import com.harugon.manalog.ui.forest.drawLantern
 import com.harugon.manalog.ui.forest.drawLanternGlow
 import com.harugon.manalog.ui.mascot.MascotCard
+import com.harugon.manalog.ui.mascot.MascotReplies
 import com.harugon.manalog.ui.mascot.SpeechBubble
 import com.harugon.manalog.ui.mascot.Tomoshibi
 import com.harugon.manalog.ui.mascot.TOMOSHIBI_SPAN
 import com.harugon.manalog.ui.mascot.mascotSemantics
 import com.harugon.manalog.ui.mascot.rememberMascotChat
+import com.harugon.manalog.ui.mascot.rememberTelling
 import com.harugon.manalog.ui.mascot.rememberTomoshibiController
 import com.harugon.manalog.ui.mascot.tomoshibiScale
 import com.harugon.manalog.ui.mascot.tomoshibiTouch
@@ -65,6 +70,28 @@ internal data class HomeMascot(
     val entrance: HomeLife.Entrance = HomeLife.Entrance.NONE,
     val arrivals: Int = 0,
 )
+
+/** ともしびの「手伝おうか？」への返事。[onYes] は、手伝う内容ごとに呼び出し側で決める */
+internal class HelpReply(val help: TomoshibiAgent.Help?, val onYes: (TomoshibiAgent.Help) -> Unit, val onNo: () -> Unit)
+
+/** 手伝うことがあるときだけ、返事のボタンを出す。断れるのは、勉強の誘いだけ（ほかは、押さなければよい） */
+@Composable
+internal fun HelpReplies(reply: HelpReply, modifier: Modifier = Modifier) {
+    Box(Modifier.fillMaxWidth().animateContentSize(), contentAlignment = Alignment.CenterEnd) {
+        val help = reply.help ?: return@Box
+        MascotReplies(
+            yes = when (help) {
+                is TomoshibiAgent.Help.Study -> "${help.minutes}分だけやってみる"
+                TomoshibiAgent.Help.Charts -> "見せて"
+                TomoshibiAgent.Help.Memories -> "思い出を見る"
+            },
+            onYes = { reply.onYes(help) },
+            modifier = modifier,
+            no = "またあとで".takeIf { help is TomoshibiAgent.Help.Study },
+            onNo = reply.onNo,
+        )
+    }
+}
 
 private val MASCOT = 168.dp
 
@@ -82,6 +109,7 @@ internal fun TomoshibiStage(
     forest: ForestScene,
     cheer: CheerUi,
     life: HomeMascot,
+    reply: HelpReply,
     celebrateKey: Int,
     animate: Boolean,
     onTap: () -> Unit,
@@ -91,6 +119,7 @@ internal fun TomoshibiStage(
     val controller = rememberTomoshibiController(cheer.mood, growth.level.level)
     val chat = rememberMascotChat(controller, cheer.mood, animate, onTap)
     val shown = chat.reaction ?: cheer.message
+    val telling = rememberTelling(controller, shown, chat.still, asks = reply.help != null && chat.reaction == null, quick = chat.reaction != null)
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = MaterialTheme.shapes.extraLargeIncreased,
@@ -120,10 +149,12 @@ internal fun TomoshibiStage(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 SpeechBubble(
-                    shown,
+                    telling.text,
                     cheer.aiGenerated && chat.reaction == null,
                     Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp).widthIn(max = 420.dp).heightIn(min = BUBBLE_ROOM).wrapContentHeight(Alignment.Bottom),
                     below = true,
+                    room = shown,
+                    voice = telling.voice,
                 )
                 Tomoshibi(
                     mood = cheer.mood,
@@ -136,13 +167,14 @@ internal fun TomoshibiStage(
                     habit = life.habit,
                     radiance = life.radiance,
                     roam = if (life.scene == HomeLife.Scene.STROLL || life.scene == HomeLife.Scene.MORNING) room else 0f,
-                    speech = shown,
                     onLand = { chat.touch(MascotTouch.LAND) },
                     seat = true,
+                    pace = HomeLife.pace(life.scene),
                     controller = controller,
                 )
             }
         }
+        HelpReplies(reply, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             GrowthProgress(growth, animate, Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
@@ -160,6 +192,7 @@ internal fun TomoshibiCompactCard(
     growth: GrowthState,
     cheer: CheerUi,
     life: HomeMascot,
+    reply: HelpReply,
     celebrateKey: Int,
     animate: Boolean,
     onTap: () -> Unit,
@@ -176,7 +209,10 @@ internal fun TomoshibiCompactCard(
             animate = animate,
             size = 112.dp,
             habit = life.habit,
+            pace = HomeLife.pace(life.scene),
+            asks = reply.help != null,
         )
+        HelpReplies(reply)
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             GrowthProgress(growth, animate, Modifier.weight(1f))

@@ -38,16 +38,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -67,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.harugon.manalog.domain.logic.Bond
+import com.harugon.manalog.domain.logic.Idleness
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.MascotReactions
@@ -82,13 +90,10 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** 落ち着いているときに描き直す間隔（約30コマ/秒）。ゆっくりした動きには足りて、電池を節約できる */
-private const val REST_FRAME_NANOS = 30_000_000L
-
 /**
  * 応援キャラクター「ともしび」。アプリアイコンの炎をもとにしたオリジナルキャラクター。
  * 息をする・まばたきする・よそ見をするほか、ときどき手をふったり、のびをしたりする（[TomoshibiMotion]）。
- * 画面の外にスクロールしたときや、アプリが裏にあるときは止まる。
+ * 描き直す間隔は動きの速さで変える（[Tempo]）。画面の外にスクロールしたときや、アプリが裏にあるときは止まる。
  *
  * @param celebrateKey 値が変わるたびに、跳んで一回転する
  * @param habit 続ける過ごし方（本を読む・お茶を飲むなど）
@@ -96,6 +101,9 @@ private const val REST_FRAME_NANOS = 30_000_000L
  * @param roam 自分で歩き回る範囲（ともしびの座標。0=その場にいる）
  * @param onLand 持ち上げられたあと、地面に落ちたとき
  * @param seat true のとき、この画面のともしびの居場所として扱う。画面を切り替えると、前の画面の居場所から移ってくる（[TravelLayer]）
+ * @param guest 同じ画面の中で、案内のために出向いている居場所（[seat] と合わせて使う）。なくなると、もとの居場所へ跳んで戻る
+ * @param point 指さす方向（右・上が正）。null のときは指ささない
+ * @param pace しばらく画面にさわられないとき、どのくらいでまわりを眺めたり、うとうとしたりするか
  * @param speech 話しているひとこと。変わると口を動かす
  * @param animate false のときは静止画として描く（設定・アニメーション削減時）
  * @param calm true のときは、息とまばたきだけにする（集中しているときに気が散らないように）
@@ -120,6 +128,9 @@ fun Tomoshibi(
     speech: String? = null,
     onLand: () -> Unit = {},
     seat: Boolean = false,
+    guest: Boolean = false,
+    point: Offset? = null,
+    pace: Idleness.Pace = Idleness.Pace.HOME,
     controller: TomoshibiController = rememberTomoshibiController(mood, level),
     previewPose: TomoshibiPose? = null,
 ) {
@@ -130,22 +141,30 @@ fun Tomoshibi(
     val finger = LocalFinger.current
     val traveler = LocalTraveler.current.takeIf { seat && !still }
     val screen = LocalLifecycleOwner.current
-    val place = remember(traveler, screen, controller) { traveler?.let { Seat(controller, screen) } }
+    val place = remember(traveler, screen, controller) { traveler?.let { Seat(controller, screen, guest) } }
     val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat()
-    if (traveler != null && place != null) DisposableEffect(traveler, place) { onDispose { traveler.leave(place) } }
+    if (traveler != null && place != null) {
+        DisposableEffect(traveler, place) { onDispose { traveler.leave(place) } }
+        LaunchedEffect(traveler, place) { traveler.watch(place, screen.lifecycle, windowWidth) }
+    }
     val currentWalk by rememberUpdatedState(walk)
     val currentLook by rememberUpdatedState(look)
     val currentRadiance by rememberUpdatedState(radiance)
     val currentLand by rememberUpdatedState(onLand)
 
-    LaunchedEffect(still, inView, mood, level, calm, habit, roam, if (still) radiance else 0f) {
+    val bond = LocalTomoshibiDay.current?.bond ?: Bond.FRIEND
+    LaunchedEffect(still, inView, mood, level, calm, habit, roam, point, pace, bond, if (still) radiance else 0f) {
         motion.mood = mood
         motion.level = level
         motion.calm = calm
         motion.habit = habit
         motion.roam = roam
+        motion.bond = bond
+        if (point != null) motion.point(point.x, point.y) else motion.unpoint()
+        controller.brisk = false
         if (still || !motion.started) {
             controller.pose = TomoshibiPose.still(mood, level, habit = habit.takeIf { mood != MascotMood.SLEEPY }, radiance = currentRadiance)
+                .let { if (point != null) it.pointing(point.x, point.y) else it }
         }
         if (still || !inView) return@LaunchedEffect
         var last = -1L
@@ -154,10 +173,11 @@ fun Tomoshibi(
             withInfiniteAnimationFrameNanos { now ->
                 if (last < 0) last = now
                 val elapsed = now - last
-                if (!motion.resting || elapsed >= REST_FRAME_NANOS) {
+                if (elapsed >= controller.tempo(size.value, now).minNanos) {
                     motion.walk = currentWalk() + if (traveler != null && place != null) traveler.walkOf(place) else 0f
                     motion.look = currentLook()
                     motion.radiance = currentRadiance
+                    motion.idleness = finger?.idleness(pace) ?: Idleness.AWAKE
                     controller.follow(finger)
                     val landings = motion.landings
                     motion.advance(elapsed / 1e9f)
@@ -184,6 +204,9 @@ fun Tomoshibi(
     Canvas(
         modifier
             .size(size)
+            // 更新の速さの希望は、専用のレイヤーがあるときだけ画面に伝わる
+            .preferredFrameRate(if (controller.brisk) FrameRateCategory.High else FrameRateCategory.Default)
+            .graphicsLayer()
             .onGloballyPositioned {
                 inView = !it.boundsInWindow().isEmpty
                 controller.origin = it.positionInWindow()
@@ -370,6 +393,8 @@ internal fun Modifier.mascotSemantics(line: String, tapLabel: String, chat: Masc
  * 専用のひとことを返し、[MascotReactions.SPIN_AT] 回でくるっと回る。
  * なでる・押さえる・持ち上げる・転がす・ハイタッチにも応える（[tomoshibiTouch]）。
  * @param calm 自分からは大きく動かない（[Tomoshibi] の calm）
+ * @param away ほかの場所へ出向いていて、ここにはいない（吹き出しだけを残す）
+ * @param asks 何かを聞いていて、返事のボタンがそばにある
  */
 @Composable
 fun MascotCard(
@@ -385,10 +410,14 @@ fun MascotCard(
     tapLabel: String = "別のひとことを聞く",
     calm: Boolean = false,
     habit: MascotHabit? = null,
+    pace: Idleness.Pace = Idleness.Pace.HOME,
+    away: Boolean = false,
+    asks: Boolean = false,
 ) {
     val controller = rememberTomoshibiController(mood, level)
     val chat = rememberMascotChat(controller, mood, animate, onTap)
     val shown = chat.reaction ?: message
+    val telling = rememberTelling(controller, shown, chat.still, asks && chat.reaction == null, quick = chat.reaction != null || away, calm)
     Row(
         modifier
             .fillMaxWidth()
@@ -404,34 +433,55 @@ fun MascotCard(
             mood = mood,
             celebrateKey = celebrateKey,
             // 持ち上げたり転がしたりすると、吹き出しの前へ出る
-            modifier = Modifier.zIndex(1f).tomoshibiTouch(controller, lively = !chat.still, onTap = chat::tap, onTouch = chat::touch),
+            modifier = Modifier.zIndex(1f).alpha(if (away && chat.still) 0f else 1f).tomoshibiTouch(controller, lively = !chat.still, onTap = chat::tap, onTouch = chat::touch),
             size = size,
             level = level,
             animate = animate,
             calm = calm,
             habit = habit,
-            speech = shown,
+            pace = pace,
             onLand = { chat.touch(MascotTouch.LAND) },
             seat = true,
             controller = controller,
         )
         Spacer(Modifier.width(4.dp))
-        SpeechBubble(shown, aiGenerated && chat.reaction == null, Modifier.weight(1f))
+        SpeechBubble(telling.text, aiGenerated && chat.reaction == null, Modifier.weight(1f), room = shown, voice = telling.voice)
     }
 }
 
 /** 吹き出しの改行：小さい「ょ」や「。」を行の先頭に置かず、端末が対応していれば文節で折り返す */
 internal val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase)
 
-/** @param below true のとき、しっぽを下の真ん中に付ける（ともしびの頭の上に出す吹き出し） */
+/**
+ * @param below true のとき、しっぽを下に付ける（ともしびの頭の上に出す吹き出し）
+ * @param tail [below] のときの、しっぽの横の位置（-1=左端、0=真ん中、1=右端）
+ * @param room これから話す文。「…」と考えているあいだも、この文のぶんの広さを空けておく（下のカードが動かないように）
+ * @param voice 大きさ（0=出ていない、1=ふつう）。しっぽの先からふくらむ
+ */
 @Composable
-fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier, below: Boolean = false) {
+fun SpeechBubble(
+    message: String,
+    aiGenerated: Boolean,
+    modifier: Modifier = Modifier,
+    below: Boolean = false,
+    tail: Float = 0f,
+    room: String = message,
+    voice: () -> Float = { 1f },
+) {
     val accents = LocalAccentColors.current
     val bubble = accents.bubble
-    Box(modifier) {
+    Box(
+        modifier.graphicsLayer {
+            val v = voice()
+            alpha = (v * 2f).coerceIn(0f, 1f)
+            scaleX = 0.6f + 0.4f * v
+            scaleY = 0.6f + 0.4f * v
+            transformOrigin = if (below) TransformOrigin((tail + 1) / 2, 1f) else TransformOrigin(0f, 0.5f)
+        },
+    ) {
         // しっぽ：先が丸く、ともしびのほうへふわっと曲がる形
         if (below) {
-            Canvas(Modifier.size(24.dp, 14.dp).align(Alignment.BottomCenter)) {
+            Canvas(Modifier.size(24.dp, 14.dp).align(BiasAlignment(tail, 1f))) {
                 val w = size.width
                 val h = size.height
                 val p = Path().apply {
@@ -462,16 +512,20 @@ fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Mod
             modifier = if (below) Modifier.padding(bottom = 11.dp) else Modifier.padding(start = 12.dp).fillMaxWidth(),
         ) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = if (below) 10.dp else 14.dp)) {
-                AnimatedContent(
-                    targetState = message,
-                    transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut() },
-                    label = "cheer",
-                ) { text ->
-                    Text(text, style = MaterialTheme.typography.bodyLarge.copy(lineBreak = PhraseLineBreak))
+                val style = MaterialTheme.typography.bodyLarge.copy(lineBreak = PhraseLineBreak)
+                Box {
+                    Text(room, Modifier.alpha(0f).clearAndSetSemantics { }, style = style)
+                    AnimatedContent(
+                        targetState = message,
+                        transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut() },
+                        label = "cheer",
+                    ) { text ->
+                        Text(text, style = style)
+                    }
                 }
                 if (aiGenerated) {
                     Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.alpha(if (message == room) 1f else 0f), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(4.dp))
                         Text("Gemini Nano（端末内）が作ったひとこと", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)

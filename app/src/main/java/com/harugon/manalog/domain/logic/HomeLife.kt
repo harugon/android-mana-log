@@ -46,6 +46,27 @@ object HomeLife {
         Scene.MORNING, Scene.STROLL, Scene.SLEEP, Scene.PARTY, Scene.TOGETHER -> null
     }
 
+    /**
+     * しばらくさわられないとき、どのくらいで眠くなるか。いっしょに勉強しているあいだは眠らない
+     * @param reading 文章や数字を読む画面か
+     */
+    fun pace(scene: Scene?, reading: Boolean = false): Idleness.Pace = when {
+        scene == Scene.TOGETHER -> Idleness.Pace.NEVER
+        reading -> Idleness.Pace.READING
+        scene == Scene.TEA || scene == Scene.SLEEP -> Idleness.Pace.EVENING
+        else -> Idleness.Pace.HOME
+    }
+
+    /**
+     * ホーム以外の画面での過ごし方。ホームでの続きをしながら、ついてくる。
+     * 眠る時間でも画面を見ているあいだは、うとうとしながら付き合う。
+     */
+    fun along(scene: Scene, timerHabit: MascotHabit? = null): MascotHabit? = when (scene) {
+        Scene.SLEEP -> MascotHabit.DOZE
+        Scene.TOGETHER -> timerHabit
+        else -> habit(scene)
+    }
+
     /** そばにランタンを灯すか */
     fun lantern(scene: Scene, hour: Int): Boolean = scene == Scene.SLEEP || hour >= 19 || hour < 4
 

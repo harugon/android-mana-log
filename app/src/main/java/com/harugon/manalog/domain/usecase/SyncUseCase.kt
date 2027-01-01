@@ -128,7 +128,8 @@ class SyncUseCase(
                 settingsRepository.markRewardsNotified(growthNotice.first)
             }
             val level = com.harugon.manalog.domain.logic.GrowthCalculator.compute(snapshot.toStatsInput(now)).level.level
-            notificationHelper.show(shown, launch, level)
+            val picture = if (p.type == NotificationType.ACHIEVEMENT) notificationHelper.celebration(snapshot, now) else null
+            notificationHelper.show(shown, launch, level, picture)
         }
 
         // 次の「いつもの時間」の判定を予約する（通知の表示を終えてから。この処理自身が予約から動いている場合があるため）

@@ -56,7 +56,7 @@ class LiveSessionManager(
         when (plan.end) {
             LiveSessionPlanner.End.ACHIEVED -> {
                 val milestone = NotificationPlanner.MILESTONES.lastOrNull { streak.current >= it && streak.longestBeforeToday < it }
-                notifier.showAchieved(today.totalSeconds, streak.current, milestone, level)
+                notifier.showAchieved(today.totalSeconds, streak.current, milestone, level, notificationHelper.celebration(snapshot, now))
                 clearState()
                 return Result(achievedShown = true)
             }
@@ -68,11 +68,13 @@ class LiveSessionManager(
         }
         val pkg = state.packageName
         notifier.showRunning(
-            appName = pkg?.let { p -> snapshot.apps.firstOrNull { it.packageName == p }?.displayName },
+            subject = pkg?.let { p ->
+                snapshot.groups.firstOrNull { p in it.packages }?.name ?: snapshot.apps.firstOrNull { it.packageName == p }?.displayName
+            },
             running = plan.running,
             remainingSeconds = plan.remainingSeconds,
             todaySeconds = today.totalSeconds,
-            streakDays = streak.currentBeforeToday,
+            startedAt = state.startedAt,
             now = now,
             launchIntent = pkg?.let { installedApps.launchIntent(it) },
             level = level,

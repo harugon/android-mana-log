@@ -163,6 +163,18 @@ internal object TouchActs {
         keepsHabit = true,
     )
 
+    /** うとうとしていて、はっと気づいてこちらを見る */
+    val NOTICE = Act(
+        1.4f, emptyList(),
+        Ch.STRETCH to Keys(0f, 0f, 0.1f, 0.09f, 0.3f, -0.03f, 0.5f, 0.01f, 0.8f, 0f),
+        Ch.EYE_SCALE to Keys(0f, 0f, 0.1f, 0.1f, 0.6f, 0.08f, 1.1f, 0f),
+        Ch.ARM_LEFT to Keys(0f, 0f, 0.12f, 50f, 0.4f, 20f, 0.9f, 0f),
+        Ch.ARM_RIGHT to Keys(0f, 0f, 0.12f, 50f, 0.4f, 20f, 0.9f, 0f),
+        Ch.MOUTH to Keys(0f, 0f, 0.12f, 0.45f, 0.5f, 0.3f, 1f, 0f),
+        Ch.SMILE to Keys(0f, 0f, 0.6f, 0f, 0.8f, 0.7f, 1.1f, 0.7f, 1.35f, 0f),
+        Ch.EYE to Keys(0f, 0f, 0.6f, 0f, 0.75f, -1f, 1.05f, -1f, 1.3f, 0f),
+    )
+
     /** ふむふむと、2回うなずく */
     val NOD = Act(
         1.5f, emptyList(),
@@ -242,6 +254,9 @@ internal object TouchActs {
     /** 地面を離れる時刻と、跳んでいる長さ（画面から画面への移動） */
     const val LEAP_AT = 0.12f
     const val LEAP_FLIGHT = 0.46f
+
+    /** 着地して、つぶれた体が戻ったころ */
+    const val LANDED = LEAP_AT + LEAP_FLIGHT + 0.03f
 
     /** 別の場所へ、ぴょーんと跳び移る */
     val LEAP = Act(

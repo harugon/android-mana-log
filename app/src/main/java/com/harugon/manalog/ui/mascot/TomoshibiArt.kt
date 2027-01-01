@@ -144,6 +144,7 @@ fun DrawScope.drawTomoshibi(
                             drawSittingFoot(1f, pose)
                         }
                         if (pose.propScale > 0.01f) drawProp(rig, pose)
+                        if (abs(pose.stick) > 0.01f) drawStick(if (pose.stick < 0f) rig.handLeft else rig.handRight, pose)
                         if (front > 0f) {
                             drawPath(sketch.trace(rig.armLeft), ArmFront, alpha = front)
                             drawPath(sketch.trace(rig.armRight), ArmFront, alpha = front)
@@ -353,6 +354,20 @@ private fun DrawScope.drawDesk(phase: Float) {
         if (done > 0f) drawLine(Ink, Offset(5f, y), Offset(5f + 20f * done, y), strokeWidth = 1.3f)
     }
 }
+
+/** グラフなどを指す棒。先の星が、指しているところに来る */
+private fun DrawScope.drawStick(hand: FloatArray, pose: TomoshibiPose) {
+    val s = abs(pose.stick)
+    val a = pose.stickAngle * PI.toFloat() / 180f
+    val way = Offset((if (pose.stick < 0f) -1f else 1f) * cos(a), -sin(a))
+    val from = Offset(hand[0], -hand[1])
+    val tip = from + way * (STICK * s)
+    drawLine(PencilBlue, from - way * (9f * s), tip, strokeWidth = 5.5f * s, cap = StrokeCap.Round)
+    drawSparkle(tip, 11f * s, Tongue)
+}
+
+/** 手から、指し棒の先まで */
+private const val STICK = 50f
 
 private fun DrawScope.drawPencil(hand: Offset, size: Float) {
     val tip = hand + Offset(-7f, 6f)

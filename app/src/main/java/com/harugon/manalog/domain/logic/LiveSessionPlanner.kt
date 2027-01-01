@@ -18,6 +18,12 @@ object LiveSessionPlanner {
     /** 次回の再判定の上限 */
     const val MAX_CHECK_INTERVAL_MILLIS = 15 * 60_000L
 
+    /** 学習アプリを開いてすぐは、まだ利用時間に表れないことがある */
+    const val WARM_UP_MILLIS = 3 * 60_000L
+
+    /** しばらく学習時間が増えていないときの再判定の間隔 */
+    const val UNSURE_INTERVAL_MILLIS = 5 * 60_000L
+
     enum class End { ACHIEVED, IDLE, EXPIRED }
 
     data class Plan(
@@ -47,8 +53,13 @@ object LiveSessionPlanner {
 
         val running = progressed || now - lastProgressAt < RUNNING_GRACE_MILLIS
         val next = state.copy(lastTotalSeconds = maxOf(todaySeconds, state.lastTotalSeconds), lastProgressAt = lastProgressAt)
-        // 学習中なら目標到達の見込み時刻の少し後に、止まっていれば定期的に再判定する
-        val delay = if (running) minOf(remaining * 1000 + 60_000L, MAX_CHECK_INTERVAL_MILLIS) else MAX_CHECK_INTERVAL_MILLIS
+        // 学習が進んでいるあいだは「あと○分」が変わるたびに、ともしびを進める。進んでいるか分からないとき・止まっているときは、間をあける
+        val step = LiveRoad.nextStepMillis(remaining)
+        val delay = when {
+            !running -> MAX_CHECK_INTERVAL_MILLIS
+            progressed || now - state.startedAt < WARM_UP_MILLIS -> step
+            else -> maxOf(step, UNSURE_INTERVAL_MILLIS)
+        }
         return Plan(null, running, remaining, next, delay)
     }
 }

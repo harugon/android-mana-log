@@ -118,16 +118,15 @@ class StudyTimerManager(
     /** 通知とアラームを状態に合わせる */
     private suspend fun publish(state: StudyTimerState, events: List<TimerEvent>, now: Long) {
         val subject = subjectName(state.groupId)
-        val level = mascotLevel(now)
         if (state.completed) {
             notifier.cancelRunning()
             notifier.cancelAlarm()
         } else {
-            notifier.showRunning(state, subject, level, now)
+            notifier.showRunning(state, subject, now)
             val deadline = StudyTimer.nextDeadline(state)
             if (deadline != null) notifier.scheduleAlarm(deadline) else notifier.cancelAlarm()
         }
         // まとめて反映した場合も、知らせるのは最後の切り替わりだけ
-        events.lastOrNull()?.let { notifier.alert(it, state, subject, level) }
+        events.lastOrNull()?.let { notifier.alert(it, state, subject, mascotLevel(now)) }
     }
 }

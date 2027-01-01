@@ -1,12 +1,18 @@
 package com.harugon.manalog.ui.mascot
 
+import com.harugon.manalog.domain.logic.Bond
+import com.harugon.manalog.domain.logic.Idleness
+import com.harugon.manalog.domain.logic.Manner
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -17,7 +23,8 @@ import kotlin.random.Random
  * - 大きな動きは「演技」（[Act]）として、ため → 動く → 行き過ぎる → 落ち着く の順に決めておく。
  * - 炎の先・小さな炎・腕は、体の動きをばねで追いかけて遅れて揺れる。
  * - 着地の衝撃は体のつぶれになり、弾みながら元に戻る。
- * - 表情や演技が途中で切り替わっても、いまの姿勢からなめらかにつながる。
+ * - 表情や演技が途中で切り替わっても、いまの姿勢と勢いからなめらかにつながる。
+ * - どこかへ動くときは、先に目がそちらを向き、体があとからついていく。
  */
 
 /** 動かす値の一覧 */
@@ -48,6 +55,50 @@ internal object Ch {
     /** ハイタッチの星の広がり */
     const val BURST = 21
     const val COUNT = 22
+}
+
+/** 描き直す間隔。見た目の動きが速いほど、細かく描く */
+internal enum class Tempo(val minNanos: Long) {
+    /** 息をしているだけ（約30コマ/秒） */
+    REST(30_000_000L),
+
+    /** まばたき・視線・手もとの動き（約60コマ/秒） */
+    SMOOTH(15_000_000L),
+
+    /** 跳ぶ・歩く・さわられている（画面の更新ごと。120Hz の画面では120コマ/秒） */
+    FULL(0L);
+
+    companion object {
+        /** これより遅ければ、30コマ/秒でも1コマに0.5dp ほどしか動かない */
+        const val SMOOTH_FROM = 16f
+        const val FULL_FROM = 90f
+
+        /** @param speed いちばん速く動いているところの、画面の上での速さ（dp/秒） */
+        fun of(speed: Float): Tempo = when {
+            speed < SMOOTH_FROM -> REST
+            speed < FULL_FROM -> SMOOTH
+            else -> FULL
+        }
+    }
+}
+
+/**
+ * [to] までに、いちばん大きく動いたところの長さ（ともしびの座標）のめやす。描き直す間隔を決めるために使う。
+ * 目や口は小さく目立ちにくいので、体より控えめに数える。
+ */
+internal fun TomoshibiPose.distanceTo(to: TomoshibiPose): Float {
+    fun d(a: Float, b: Float) = abs(a - b)
+    val turning = d(turn, to.turn).let { min(it, abs(TWO_PI - it)) }
+    val rolling = d(roll, to.roll).let { min(it, abs(360f - it)) }
+    val body = d(lift, to.lift) + d(shift, to.shift) + d(stretch, to.stretch) * 150f + d(lean, to.lean) * 60f + turning * 35f +
+        (d(tilt, to.tilt) + rolling) * 1.8f + d(far, to.far) * 90f + d(sit, to.sit) * 12f
+    val arms = max(d(armLeft, to.armLeft), d(armRight, to.armRight)) * 0.6f + d(hold, to.hold) * 20f
+    val flame = max(d(tip, to.tip) * 24f + d(reach, to.reach) * 20f, d(lobe, to.lobe) * 15f)
+    val face = max((d(eyeLeft, to.eyeLeft) + d(eyeSmile, to.eyeSmile) + d(mouthOpen, to.mouthOpen)) * 7f, (d(lookX, to.lookX) + d(lookY, to.lookY)) * 5f)
+    val things = d(propScale, to.propScale) * 35f + d(propPhase, to.propPhase).let { if (it > 0.5f) 0f else it * 60f } + d(burst, to.burst) * 60f +
+        d(stick, to.stick) * 50f + d(stickAngle, to.stickAngle)
+    val steps = max(d(footLeft, to.footLeft), d(footRight, to.footRight))
+    return maxOf(body, arms, maxOf(flame, face, maxOf(things, steps)))
 }
 
 /** 表情ごとの基本の姿勢 */
@@ -146,6 +197,26 @@ private fun poseOf(c: FloatArray, level: Int) = TomoshibiPose(
     roll = c[Ch.ROLL],
     burst = c[Ch.BURST],
 )
+
+/** 腕は棒ほど傾けず、横へ上げる（下ろしたままの腕と見分けがつくように） */
+private const val POINTING_ARM = 0.15f
+
+/** [x]・[y] のほうを指す棒の角度（度。0=真横、上が正） */
+internal fun pointAngle(x: Float, y: Float): Float = (atan2(y, abs(x)) * 180f / PI.toFloat()).coerceIn(-62f, 62f)
+
+/** 止まった絵で、[x]・[y] のほうを指さす */
+internal fun TomoshibiPose.pointing(x: Float, y: Float): TomoshibiPose {
+    val arm = pointAngle(x, y) * POINTING_ARM
+    return copy(
+        armLeft = if (x < 0f) arm else armLeft,
+        armRight = if (x < 0f) armRight else arm,
+        stick = if (x < 0f) -1f else 1f,
+        stickAngle = pointAngle(x, y),
+        lean = lean + sign(x) * 0.12f,
+        lookX = sign(x) * 0.7f,
+        lookY = if (y < 0f) -0.6f else 0.6f,
+    )
+}
 
 /** 炎の先の曲がりすぎを、急に止めずにおさえる */
 private fun bend(a: Float): Float = a / sqrt(1f + a * a / 1.7f)
@@ -351,6 +422,7 @@ internal object Acts {
     )
 
     val IDLE = listOf(WAVE, LOOK_AROUND, STRETCH, SWAY, TILT, HOP)
+    val BORED = listOf(LOOK_AROUND, STRETCH, TILT)
     val CHEER = listOf(PUMP, HOP, WAVE, SWAY, PUMP)
     val PARTY = listOf(HOP, SWAY, PUMP)
     val SLEEP = listOf(SIGH, DROWSY, SIGH)
@@ -377,18 +449,63 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
             nextActAt = time + 1.2f + random.nextFloat() * 2f
         }
 
-    /** 続ける過ごし方（null=ふだんどおり） */
-    var habit: MascotHabit? = null
+    /** 続ける過ごし方（null=ふだんどおり）。うとうとしているあいだは、読むと DOZE になる */
+    var habit: MascotHabit?
+        get() = doing
+        set(value) {
+            plan = value
+            settleDoing()
+        }
+    private var plan: MascotHabit? = null
+    private var doing: MascotHabit? = null
+
+    /** しばらくさわられていないと、まわりを眺め、やがてうとうとする。さわられると、はっと気づいて続きに戻る */
+    var idleness: Idleness = Idleness.AWAKE
         set(value) {
             if (value == field) return
-            switch {
-                field = value
-                habitTime = 0f
-            }
-            nextActAt = max(nextActAt, time + 4f)
+            val napped = field == Idleness.NAPPING && doing == MascotHabit.DOZE && plan != MascotHabit.DOZE
+            field = value
+            settleDoing()
+            if (value == Idleness.BORED) nextActAt = min(nextActAt, time + 1f)
+            if (napped && !asleep && !touched && act == null) play(TouchActs.NOTICE)
         }
+
+    private fun settleDoing() {
+        val next = when {
+            waiting && !calm -> null
+            idleness == Idleness.NAPPING && !calm -> MascotHabit.DOZE
+            else -> plan
+        }
+        if (next == doing) return
+        switch {
+            doing = next
+            habitTime = 0f
+        }
+        nextActAt = max(nextActAt, time + 4f)
+    }
+
+    /**
+     * 返事を待っている。していたことの手を止め、一歩近づいて、こちらと返事のボタン（[answerAt]）を見くらべる。
+     * 待ち終えると、もとの過ごし方に戻る
+     */
+    var waiting = false
+        set(value) {
+            if (value == field) return
+            field = value
+            settleDoing()
+            // 戻ったら、しばらくは落ち着いて続きをする
+            nextActAt = time + if (value) 2.2f else 8f
+        }
+
+    /** 親しさ。しぐさの選び方が変わる */
+    var bond = Bond.FRIEND
+
     var level = 4
     var calm = false
+        set(value) {
+            field = value
+            settleDoing()
+        }
 
     /** 歩く速さと向き（-1=左, 1=右, 0=止まっている）。画面の中での位置は、呼び出し側が動かす */
     var walk = 0f
@@ -422,10 +539,14 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     var pose = TomoshibiPose.still(mood, level)
         private set
 
-    /** 大きく動いていない（描き直しを間引いても、なめらかさが変わらない） */
-    val resting: Boolean
-        get() = (act == null || act?.keepsHabit == true) && talkUntil < time && abs(wobble.velocity) < 0.05f && !walking &&
-            !touched && coming <= 0f && (propSize.value - propGoal).let { abs(it) < 0.02f } && attention.value < 0.02f
+    /** 見た目の動きの速さ（ともしびの座標で1秒あたり）。速い動きが終わっても、すこしのあいだ余韻を残す */
+    var haste = 0f
+        private set
+
+    /** 指に応えるときなど、次のコマを待たせない */
+    private fun hurry() {
+        haste = max(haste, HURRY)
+    }
 
     /** 持ち上げられている・落ちている・押されている・なでられている */
     val touched: Boolean get() = held || falling || pressed || time < petUntil || abs(squish.value) > 0.01f
@@ -446,6 +567,10 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     private var pokes = 0
     private var lastTickle: Act? = null
 
+    /** 奥から駆けてきている・目を覚ます途中・跳んでいる途中（話しかけるのは、終わってから） */
+    val busy: Boolean
+        get() = coming > 0f || act === TouchActs.LEAP && actTime < TouchActs.LANDED || act === TouchActs.WAKE && actTime < 3.6f
+
     // 過ごし方と持ち物。持ち物は、いったん小さくなってから持ち替える
     private var habitOn = false
     private var habitTime = 0f
@@ -465,6 +590,11 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     private var gaze = 0f
     private var gazeY = 0f
     private var gazeAt = 2f + random.nextFloat() * 2f
+
+    // これから動く先など、しばらく見ている方向
+    private var glanceX = 0f
+    private var glanceY = 0f
+    private var glanceUntil = -1f
     private var talkUntil = -1f
     private var talkFrom = 0f
 
@@ -474,11 +604,32 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     private val stride = Spring(0f, 1.8f, 1f)
     private var steps = 0f
 
+    /** 歩く速さに遅れてついてくる値。差が、歩き出しの前のめりと、止まるときの反動になる */
+    private val momentum = Spring(0f, 0.9f, 1f)
+
     // 見つめる先（指の位置）
     private var watching = false
     private var watchX = 0f
     private var watchY = 0f
     private val attention = Spring(0f, 2.6f, 1f)
+
+    // 指さしているもの
+    private var pointing = false
+    private var pointX = 0f
+    private var pointY = 0f
+    private val showing = Spring(0f, 2.2f, 1f)
+
+    // 返事を待つ：近づいた度合いと、返事のボタンのある向き
+    private val near = Spring(0f, 1.1f, 1f)
+    private var answerX = 0.6f
+    private var answerY = -0.8f
+
+    /** 気づいて、ぴくっとする */
+    private val perk = Spring(0f, 2.8f, 0.5f)
+    private var watchedAt = -100f
+
+    /** 続けてするつもりのしぐさ */
+    private var upNext: Act? = null
 
     // いる場所：x はいつもの場所からの横のずれ、height は持ち上げられた高さ
     private val x = Spring(0f, 4.6f, 0.72f)
@@ -578,8 +729,37 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         lastIdle = null
     }
 
-    /** [toward]（負=左、正=右）のほうへ跳び移る。横への移動そのものは、呼び出し側が描く位置で表す */
-    fun leap(toward: Float) = play(TouchActs.LEAP, if (toward < 0) -1f else 1f)
+    /**
+     * [toX]（負=左、正=右）・[toY]（正=上）のほうへ跳び移る。先に行き先を見てから跳ぶ。
+     * 横への移動そのものは、呼び出し側が描く位置で表す
+     * @param midair すでに跳んでいる途中なら true（しゃがみ直さず、空中で向きを変える）
+     */
+    fun leap(toX: Float, toY: Float = 0f, midair: Boolean = false) {
+        play(TouchActs.LEAP, if (toX < 0) -1f else 1f, from = if (midair) TouchActs.LEAP_AT else 0f)
+        glance(toX, toY, TouchActs.LEAP_AT + TouchActs.LEAP_FLIGHT)
+    }
+
+    /** [x]・[y]（右・上が正。長さは問わない）のほうを、[seconds] 秒のあいだ見る */
+    fun glance(x: Float, y: Float, seconds: Float) {
+        val far = sqrt(x * x + y * y)
+        if (asleep || far < 1e-4f) return
+        glanceX = x / far
+        glanceY = y / far
+        glanceUntil = time + seconds
+    }
+
+    /** [x]・[y]（右・上が正。長さは問わない）にあるものを指さして、ときどきこちらを見ながら説明する */
+    fun point(x: Float, y: Float) {
+        val far = sqrt(x * x + y * y)
+        if (far < 1e-4f) return
+        pointing = true
+        pointX = x / far
+        pointY = y / far
+    }
+
+    fun unpoint() {
+        pointing = false
+    }
 
     /** [other] のいまの姿勢を引き継ぐ。別の画面のともしびが、同じ一匹に見えるようにする */
     internal fun adopt(other: TomoshibiMotion) {
@@ -594,6 +774,7 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
             carry[i].velocity = 0f
         }
         liftCarry.value = other.lift
+        liftCarry.velocity = other.rising
         lastLift = other.lift
         for ((mine, theirs) in listOf(
             tip to other.tip, reach to other.reach, lobe to other.lobe, armLeft to other.armLeft, armRight to other.armRight, bright to other.bright, propSize to other.propSize,
@@ -603,6 +784,17 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         }
         prop = other.prop
         propPhase = other.propPhase
+        // 指し棒は、持ったまま跳んでいく
+        showing.value = other.showing.value
+        showing.velocity = other.showing.velocity
+        if (!pointing) {
+            pointX = other.pointX
+            pointY = other.pointY
+        }
+        near.value = other.near.value
+        near.velocity = other.near.velocity
+        // 同じことをしているなら、続きから（本のページやお茶の途中もつながる）
+        if (doing == other.doing) habitTime = other.habitTime
         lastTurn = other.lastTurn
         lastX = other.lastX
         breathPhase = other.breathPhase
@@ -613,6 +805,7 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
 
     /** 押さえられて、ぷにっとつぶれる */
     fun press() {
+        hurry()
         pressed = true
         hush()
     }
@@ -623,14 +816,16 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
 
     /** つまんで持ち上げる。[px]・[ph] は指の位置（足もとの元の場所を原点とし、右・上が正） */
     fun grab(px: Float, ph: Float) {
+        hurry()
         pressed = false
+        height.value += (act?.lift(actTime) ?: 0f) + liftCarry.value.coerceAtLeast(0f)
+        liftCarry.value = 0f
+        liftCarry.velocity = 0f
         switch {
             act = null
             held = true
             falling = false
         }
-        height.value += liftCarry.value.coerceAtLeast(0f)
-        liftCarry.value = 0f
         kick = 1f
         grabX = px - x.value
         grabH = ph - height.value
@@ -664,6 +859,7 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     fun pet(side: Float, seconds: Float = 0.6f) {
         if (held || falling) return
         if (time > petUntil) {
+            hurry()
             petFrom = time
             hush()
         }
@@ -674,13 +870,52 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
 
     /** 指など、気になるほうを見る（-1..1。右・上が正） */
     fun watch(toX: Float, toY: Float) {
+        // しばらくぶりに何か動いたら、まず目が向いて、ぴくっとする
+        if (!watching && time - watchedAt > 3f && !asleep && !calm) {
+            hurry()
+            perk.velocity += 14f
+        }
         watching = true
+        watchedAt = time
         watchX = toX.coerceIn(-1f, 1f)
         watchY = toY.coerceIn(-1f, 1f)
     }
 
     fun unwatch() {
         watching = false
+    }
+
+    /** 話しかけられて、どう答えようか考える。本などは、持ったまま考える */
+    fun ponder() {
+        if (!canGesture()) return
+        play(if (habitOn && prop != TomoshibiProp.NONE) Manners.PONDER_HOLDING else Manners.PONDER, if (random.nextBoolean()) 1f else -1f)
+    }
+
+    /** 身振りをつけて話す。吹き出しが出るのと同時に呼ぶ */
+    fun tell(characters: Int, gesture: Manner.Gesture) {
+        talk(characters)
+        if (!canGesture()) return
+        when {
+            gesture == Manner.Gesture.ASK -> play(Manners.ASK, if (answerX < 0f) -1f else 1f)
+            habitOn && prop != TomoshibiProp.NONE -> play(TouchActs.GLANCE)
+            gesture == Manner.Gesture.CHEER -> play(Manners.CHEER, if (random.nextBoolean()) 1f else -1f)
+            else -> play(Manners.TELL, if (random.nextBoolean()) 1f else -1f)
+        }
+    }
+
+    /** 話すときの身振りを始めてよいか。さわられた反応や着地は、見せ終わってからにする */
+    private fun canGesture(): Boolean {
+        if (asleep || calm || touched || pointing || coming > 0f || walking) return false
+        val a = act ?: return true
+        return a === lastIdle || a in Manners.ALL || a === Acts.POKE && actTime > POKED || a === TouchActs.LEAP && actTime > TouchActs.LANDED
+    }
+
+    /** 返事のボタンのある向き（右・上が正。長さは問わない） */
+    fun answerAt(x: Float, y: Float) {
+        val far = sqrt(x * x + y * y)
+        if (far < 1e-4f) return
+        answerX = x / far
+        answerY = y / far
     }
 
     /** ひとことを話す。文字数に合わせて口を動かす */
@@ -695,9 +930,8 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
     private fun hush() {
         val a = act ?: return
         if (a === lastIdle) {
-            val lift = a.lift(actTime)
+            keepFlying()
             switch { act = null }
-            liftCarry.value += lift
         }
     }
 
@@ -706,22 +940,34 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         goAt = time + seconds
     }
 
-    internal fun play(next: Act, side: Float = 1f) {
-        val lift = act?.lift(actTime) ?: 0f
+    internal fun play(next: Act, side: Float = 1f, from: Float = 0f) {
+        hurry()
+        keepFlying()
         switch {
             act = next
-            actTime = 0f
+            actTime = from
             mirror = side
         }
-        liftCarry.value += lift
     }
 
-    /** 演技・表情・過ごし方を切り替える。切り替える前の姿勢との差を引き継ぐ */
+    /** 跳んでいる途中で演技が変わるとき、いまの高さと勢いを引き継ぐ */
+    private fun keepFlying() {
+        val a = act ?: return
+        val lift = a.lift(actTime)
+        if (lift <= 0f) return
+        liftCarry.value += lift
+        liftCarry.velocity += (lift - a.lift(actTime - STEP)) / STEP
+    }
+
+    /** 演技・表情・過ごし方を切り替える。切り替える前の姿勢との差と、体の動きの勢いを引き継ぐ */
     private inline fun switch(change: () -> Unit) {
         val before = target(0f)
+        val past = aim(STEP)
         change()
         settleHabit()
         val after = target(0f)
+        val afterPast = aim(STEP)
+        for (i in MOVING) carry[i].velocity += ((before[i] - past[i]) - (after[i] - afterPast[i])) / STEP
         for (i in 0 until Ch.COUNT) {
             // 飛び散った星は、巻き戻さない
             if (i == Ch.BURST) continue
@@ -743,16 +989,19 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         habitOn = on
     }
 
-    /** 基本の姿勢に、過ごし方と演技を足した目標 */
+    /** [dt] だけ演技と過ごし方を進めて、目標の姿勢を求める */
     private fun target(dt: Float, into: FloatArray = FloatArray(Ch.COUNT)): FloatArray {
+        habit?.takeIf { habitOn }?.let { habitTime = (habitTime + dt) % Habits.of(it).seconds }
+        if (act != null) actTime += dt
+        return aim(0f, into)
+    }
+
+    /** 基本の姿勢に、過ごし方と演技を足した、[back] 秒前の目標 */
+    private fun aim(back: Float, into: FloatArray = FloatArray(Ch.COUNT)): FloatArray {
         val daily = habit?.takeIf { habitOn }?.let(Habits::of)
         (if (daily != null) idleBase else base).copyInto(into)
-        if (daily != null) {
-            habitTime = (habitTime + dt) % daily.seconds
-            daily.addTo(into, habitTime)
-        }
+        daily?.addTo(into, habitTime - back)
         val a = act ?: return into
-        actTime += dt
         for ((channel, keys) in a.tracks) {
             val to = when {
                 mirror > 0 -> channel
@@ -761,24 +1010,32 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
                 else -> channel
             }
             val sign = if (mirror < 0 && channel in MIRRORED) -1f else 1f
-            into[to] += keys.at(actTime) * sign
+            into[to] += keys.at(actTime - back) * sign
         }
         return into
     }
 
     fun advance(seconds: Float) {
         started = true
-        var rest = seconds.coerceIn(0f, 0.1f)
+        val span = seconds.coerceIn(0f, 0.1f)
+        var rest = span
         while (rest > 1e-5f) {
             val dt = min(rest, STEP)
             step(dt)
             rest -= dt
         }
+        val before = pose
         pose = compose()
+        if (span <= 0f) return
+        haste = max(before.distanceTo(pose) / span, haste * exp(-span * CALM_DOWN))
+        // まばたきは一瞬なので、始まる前から細かく描いておく
+        if (time > blinkAt - 0.05f && time < blinkAt + BLINK_SECONDS) haste = max(haste, BLINK_HASTE)
+        if (touched) hurry()
     }
 
     private val now = FloatArray(Ch.COUNT)
     private var lift = 0f
+    private var rising = 0f
     private var talking = 0f
     private var blink = 1f
     private var pace = 0f
@@ -836,17 +1093,25 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         stride.step(walk, dt)
         val going = stride.value + auto.value
         val running = if (coming > 0f) min(1f, min(coming, 1f - coming) * 8f + 0.15f) else 0f
-        pace = max(abs(going).coerceAtMost(1f), running)
+        // 返事を待つときは、一歩前へ出る
+        near.step(if (waiting && !calm && !asleep && !touched) 1f else 0f, dt)
+        pace = maxOf(abs(going).coerceAtMost(1f), running, (abs(near.velocity) * 0.45f).coerceAtMost(0.7f))
         steps += pace * dt * if (running > 0f) RUN_STEPS_PER_SECOND else STEPS_PER_SECOND
         val bounce = abs(sin(steps * PI.toFloat()))
-        now[Ch.LEAN] += going * 0.13f
+        momentum.step(going, dt)
+        now[Ch.LEAN] += going * 0.1f + (going - momentum.value) * 0.2f
         now[Ch.TURN] += going * 0.5f
         now[Ch.STRETCH] += (bounce - 0.55f) * 0.09f * pace
 
         // 高さ：着地の速さが、体のつぶれになる
         liftCarry.step(0f, dt)
+        if (liftCarry.value < 0f) {
+            liftCarry.value = 0f
+            liftCarry.velocity = 0f
+        }
         lift = ((act?.lift(actTime) ?: 0f) + liftCarry.value + height.value + bounce * (6f + 5f * running) * pace).coerceAtLeast(0f)
         val rise = (lift - lastLift) / dt
+        rising = rise.coerceIn(-420f, 420f)
         if (lift <= 0.05f && lastLift > 0.05f) wobble.velocity += rise.coerceAtLeast(-420f) * IMPACT
         wobble.step(0f, dt)
 
@@ -873,24 +1138,31 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
 
     /** 合間のしぐさを選ぶ */
     private fun chooseAct() {
-        if (calm || walking || touched || coming > 0f || attention.value > 0.3f || time < talkUntil) {
+        if (calm || walking || touched || pointing || coming > 0f || attention.value > 0.3f || time < talkUntil) {
             nextActAt = time + 2f
             return
+        }
+        if (waiting && !asleep) return waitPatiently()
+        upNext?.let {
+            upNext = null
+            if (!habitOn || it.keepsHabit) return start(it, rest())
         }
         // 歩き回れるときは、ときどき場所を変える
         if (roam > 0f && !asleep && habit == null && random.nextFloat() < 0.6f) {
             val side = if (x.value > 0f) -1f else 1f
             goal = (side * roam * (0.35f + 0.65f * random.nextFloat())).coerceIn(-roomLeft, roomRight)
-            goAt = time
-            nextActAt = time + abs(goal - x.value) / WALK_SPEED + 1.5f + random.nextFloat() * 2f
+            // 行き先を見てから、歩き出す
+            goAt = time + LOOK_AHEAD
+            nextActAt = goAt + abs(goal - x.value) / WALK_SPEED + 1.5f + random.nextFloat() * 2f
             return
         }
         val daily = habit?.takeIf { habitOn }?.let(Habits::of)
-        val list = daily?.breaks ?: when (mood) {
-            MascotMood.IDLE -> Acts.IDLE
-            MascotMood.CHEER -> Acts.CHEER
-            MascotMood.CELEBRATE -> Acts.PARTY
-            MascotMood.SLEEPY -> Acts.SLEEP
+        val list = daily?.breaks ?: when {
+            idleness == Idleness.BORED && !asleep -> Acts.BORED
+            mood == MascotMood.IDLE -> Acts.IDLE + Manners.quirks(bond)
+            mood == MascotMood.CHEER -> Acts.CHEER + Manners.quirks(bond)
+            mood == MascotMood.CELEBRATE -> Acts.PARTY
+            else -> Acts.SLEEP
         }
         if (list.isEmpty()) {
             nextActAt = time + 4f
@@ -898,13 +1170,33 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         }
         val choices = list.filter { it !== lastIdle }.ifEmpty { list }
         val chosen = choices[random.nextInt(choices.size)]
+        // きょろきょろして、首をかしげる、のように、つながりのあるしぐさを続けることがある
+        upNext = if (daily == null) Manners.next(chosen)?.takeIf { random.nextFloat() < 0.5f } else null
+        start(chosen, if (upNext != null) 0.15f else rest())
+    }
+
+    private fun start(chosen: Act, pause: Float) {
         lastIdle = chosen
         play(chosen, if (random.nextBoolean()) 1f else -1f)
-        nextActAt = time + chosen.seconds + when {
-            daily != null -> 7f + random.nextFloat() * 7f
-            mood == MascotMood.IDLE -> 4.5f + random.nextFloat() * 4f
-            mood == MascotMood.SLEEPY -> 6f + random.nextFloat() * 5f
-            else -> 2.5f + random.nextFloat() * 3f
+        nextActAt = time + chosen.seconds + pause
+    }
+
+    /** 次のしぐさまでの間 */
+    private fun rest(): Float = when {
+        habitOn -> 7f + random.nextFloat() * 7f
+        mood == MascotMood.IDLE -> 4.5f + random.nextFloat() * 4f
+        mood == MascotMood.SLEEPY -> 6f + random.nextFloat() * 5f
+        else -> 2.5f + random.nextFloat() * 3f
+    }
+
+    /** 返事を待つ。ボタンのほうをちらっと見て、またこちらを見る。ときどき、そわそわする */
+    private fun waitPatiently() {
+        if (random.nextFloat() < 0.6f) {
+            glance(answerX, answerY, 0.9f)
+            nextActAt = time + 2.6f + random.nextFloat() * 1.8f
+        } else {
+            val choices = Manners.WAITING.filter { it !== lastIdle }
+            start(choices[random.nextInt(choices.size)], 1.6f + random.nextFloat() * 1.6f)
         }
     }
 
@@ -919,9 +1211,31 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         val eager = watching && !asleep && !calm && act?.let { it === lastIdle } != false
         attention.step(if (eager) 1f else 0f, dt)
         val free = act == null && !asleep && !habitOn
-        val wantX = if (eager) watchX else if (abs(look) > 0.05f) look else if (free) gaze else 0f
+        // 指さしているあいだは、グラフとこちらを交互に見る
+        val showsIt = pointing && !asleep && time % SHOW_SECONDS < SHOW_SECONDS * 0.6f
+        val glancing = time < glanceUntil && !asleep
+        val way = heading()
+        val wantX = when {
+            eager -> watchX
+            glancing -> glanceX
+            pointing -> if (showsIt) pointX else 0f
+            abs(look) > 0.05f -> look
+            way != 0f -> way
+            waiting -> 0f
+            free -> gaze
+            else -> 0f
+        }
+        val wantY = when {
+            eager -> watchY
+            glancing -> glanceY
+            pointing -> if (showsIt) pointY else 0f
+            way != 0f -> 0f
+            waiting -> 0.15f
+            free -> gazeY
+            else -> 0f
+        }
         gazeX.step(wantX, dt)
-        gazeV.step(if (eager) watchY else if (free) gazeY else 0f, dt)
+        gazeV.step(wantY, dt)
         head.step(wantX, dt)
         val a = attention.value.coerceIn(0f, 1f)
         now[Ch.LOOK_X] = now[Ch.LOOK_X] * (1f - a) + gazeX.value
@@ -931,6 +1245,30 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         now[Ch.TURN] += head.value * mix(0.24f, 0.4f, a)
         now[Ch.LEAN] += head.value * mix(0.03f, 0.1f, a)
         now[Ch.STRETCH] += gazeV.value * 0.02f * a
+
+        // 気づいたとき：目が先に見開き、体があとから伸びる
+        perk.step(0f, dt)
+        now[Ch.EYE_SCALE] += 0.09f * perk.value
+        now[Ch.STRETCH] += 0.035f * perk.value
+        now[Ch.REACH] += 0.08f * perk.value
+
+        // 指さす：近いほうの手で指し棒を持ち、体も少しそちらへ傾ける
+        showing.step(if (pointing && act == null && !touched) 1f else 0f, dt)
+        val p = showing.value.coerceIn(0f, 1f)
+        if (p > 0.001f) {
+            val arm = if (pointX < 0f) Ch.ARM_LEFT else Ch.ARM_RIGHT
+            now[arm] = mix(now[arm], pointAngle(pointX, pointY) * POINTING_ARM + 4f * sin(time * 5f), p)
+            now[Ch.LEAN] += sign(pointX) * 0.12f * p
+        }
+    }
+
+    /** 歩いていく方向（これから歩き出すときも）。動かないときは0 */
+    private fun heading(): Float {
+        if (asleep || touched) return 0f
+        if (abs(walk) > 0.05f) return walk.coerceIn(-1f, 1f) * WAY
+        val far = goal - x.value
+        val soon = act == null && time > goAt - LOOK_AHEAD && abs(far) > 6f
+        return if (soon) sign(far) * WAY else 0f
     }
 
     /** 押される・持ち上げられる・なでられる */
@@ -1031,7 +1369,7 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         auto.step(if (free && abs(far) > 0.4f) (far * 0.06f).coerceIn(-1f, 1f) else 0f, dt)
         if (coming > 0f) {
             coming = max(0f, coming - dt / ARRIVE_SECONDS)
-            if (coming == 0f) play(Acts.HOP)
+            if (coming == 0f) play(Manners.greeting(bond))
         }
     }
 
@@ -1084,12 +1422,14 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
             snooze = now[Ch.SNOOZE].coerceIn(0f, 1f),
             snoozePhase = time / 2.8f % 1f,
             shift = x.value,
-            far = smooth(coming),
+            far = smooth(coming) - NEAR * near.value.coerceIn(0f, 1f) * (1f - smooth(coming)),
             hold = hold,
             sit = now[Ch.SIT].coerceIn(0f, 1f),
             prop = prop,
             propScale = propSize.value.coerceIn(0f, 1.2f),
             propPhase = propPhase,
+            stick = showing.value.coerceIn(0f, 1f) * if (pointX < 0f) -1f else 1f,
+            stickAngle = pointAngle(pointX, pointY) + 5f * sin(time * 5f - 0.6f),
             love = love.value.coerceIn(0f, 1f),
             burst = now[Ch.BURST].coerceIn(0f, 1f),
             burstSide = mirror,
@@ -1110,6 +1450,27 @@ class TomoshibiMotion(mood: MascotMood, seed: Int = 0) {
         const val WALK_SPEED = 48f
         const val ROLL_DISTANCE = 130f
         const val ARRIVE_SECONDS = 1.3f
+
+        /** タップされて跳ねたあと、考え始めてよい時刻（[Manner.NOTICE_MILLIS] より早いこと） */
+        const val POKED = 0.33f
+
+        /** 返事を待つとき、手前へ出て大きく見える度合い */
+        const val NEAR = 0.16f
+
+        /** 歩き出す前に、行き先を見ておく時間と、見るときの目の向き */
+        const val LOOK_AHEAD = 0.35f
+
+        /** 指さしながら、ものとこちらを見くらべる周期 */
+        const val SHOW_SECONDS = 4.2f
+        const val WAY = 0.75f
+
+        /** 動きの速さ（[haste]）：指に応えるとき・まばたきのとき・余韻の消える速さ */
+        const val HURRY = 400f
+        const val BLINK_HASTE = 60f
+        const val CALM_DOWN = 7f
+
+        /** 途中で切り替わったとき、勢いも引き継ぐところ（顔は、すぐ次の表情へ移る） */
+        val MOVING = intArrayOf(Ch.STRETCH, Ch.LEAN, Ch.TURN, Ch.ARM_LEFT, Ch.ARM_RIGHT, Ch.ROLL)
         val MIRRORED = intArrayOf(Ch.LEAN, Ch.TURN, Ch.LOOK_X, Ch.ROLL)
 
         /** 範囲の外へ引っ張ると、だんだん重くなる */
