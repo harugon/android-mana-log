@@ -242,7 +242,7 @@ object CheerPrompt {
     const val MIN_LENGTH = 4
     const val MAX_LENGTH = 48
 
-    val SYSTEM = "あなたは学習習慣アプリ「まなログ」のマスコット「ともしび」です。" +
+    val SYSTEM = "あなたは学習習慣アプリ「ともしびログ」のマスコット「ともしび」です。" +
         "小さな炎の妖精で、明るく、ちょっとおちゃめで、いつもユーザーの味方です。ユーザーを決して責めません。"
 
     private val BANNED = listOf("ダメ", "だめ", "サボ", "さぼ", "怠", "失格", "最低", "バカ", "ばか", "情けな", "恥", "罰", "http", "www")

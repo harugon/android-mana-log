@@ -226,7 +226,7 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
             HorizontalDivider()
             SectionHeader("データ")
             NavRow("CSVに書き出す", "学習履歴を選んだ場所に保存します") {
-                exportLauncher.launch("manalog_${LocalDate.now()}.csv")
+                exportLauncher.launch("tomoshibilog_${LocalDate.now()}.csv")
             }
             NavRow("学習履歴を削除", "自動・手動の記録をすべて削除します", destructive = true) { confirmHistory = true }
             NavRow("全データを初期化", "設定を含むすべてのデータを削除し、初期設定に戻ります", destructive = true) { confirmReset = true }
@@ -237,12 +237,12 @@ fun SettingsScreen(vm: MainViewModel, onOpenApps: () -> Unit, onOpenNotification
 
             SectionHeader("このアプリについて")
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("まなログ ${BuildConfigInfo.versionName(context)}", fontWeight = FontWeight.Medium)
+                Text("ともしびログ ${BuildConfigInfo.versionName(context)}", fontWeight = FontWeight.Medium)
                 Text(
-                    "まなログは、選んだ学習アプリの利用時間をAndroidの使用状況から記録します。利用時間は学習の目安であり、教材の内容・正答率・集中度は取得しません。\n\n" +
+                    "ともしびログは、選んだ学習アプリの利用時間をAndroidの使用状況から記録します。利用時間は学習の目安であり、教材の内容・正答率・集中度は取得しません。\n\n" +
                         "記録したデータはこの端末の中だけに保存され、外部に送信されません。端末のバックアップや機種変更時の移行の対象外です。\n\n" +
                         "インターネットとの通信は、自動アップデートで更新の配信サーバーとやり取りするときだけに使います。ほかの宛先とは通信できないようにしてあります。\n\n" +
-                        "本アプリは個人利用を目的とした独立した開発プロジェクトであり、同名の学習サービスとは一切関係ありません。\n\n" +
+                        "本アプリは個人利用を目的とした独立した開発プロジェクトであり、旧名称「まなログ」と同名の学習サービスとは一切関係ありません。\n\n" +
                         "書体：M PLUS Rounded 1c（SIL Open Font License 1.1）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -371,7 +371,7 @@ internal fun AiCheerStatus(state: CheerService.AiState, error: Int?, details: St
                 TextButton(onClick = {
                     // コピーしたことは Android が画面に出す
                     context.getSystemService(ClipboardManager::class.java)
-                        ?.setPrimaryClip(ClipData.newPlainText("まなログ AIの状態", "${reason.orEmpty()}\n$details"))
+                        ?.setPrimaryClip(ClipData.newPlainText("ともしびログ AIの状態", "${reason.orEmpty()}\n$details"))
                 }) { Text("詳しい情報をコピー") }
             }
         }

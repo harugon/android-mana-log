@@ -97,7 +97,7 @@ object ForestImage {
         val bmp = ForestRenderer.render(scene, growth.level.level, mood, WIDTH, HEIGHT, mascotX = 0.5f)
         val canvas = android.graphics.Canvas(bmp)
         val title = "Lv.${growth.level.level} ${growth.level.title}"
-        val sub = "${growth.stage.name}｜まなログ"
+        val sub = "${growth.stage.name}｜ともしびログ"
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF3A2410.toInt(); textSize = 54f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -110,13 +110,13 @@ object ForestImage {
         return bmp
     }
 
-    /** 端末の「ピクチャ/まなログ」に保存（API 29 以降は権限不要） */
+    /** 端末の「ピクチャ/ともしびログ」に保存（API 29 以降は権限不要） */
     fun saveToGallery(context: Context, bitmap: Bitmap): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "manalog_forest_${System.currentTimeMillis()}.png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "tomoshibilog_forest_${System.currentTimeMillis()}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ManaLog")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/ともしびログ")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("insert failed")
@@ -133,7 +133,7 @@ object ForestImage {
     /** 共有シートを開く Intent を作る（画像はアプリのキャッシュに置き、FileProvider で渡す） */
     fun share(context: Context, bitmap: Bitmap): Intent {
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-        val file = File(dir, "manalog_forest.png")
+        val file = File(dir, "tomoshibilog_forest.png")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val send = Intent(Intent.ACTION_SEND)

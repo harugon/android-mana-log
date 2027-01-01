@@ -369,7 +369,7 @@ private fun MascotSection(
 @Composable
 private fun HomeTitle(s: StatsBundle?) {
     Column {
-        Text("まなログ", fontWeight = FontWeight.Bold)
+        Text("ともしびログ", fontWeight = FontWeight.Bold)
         if (s != null) {
             Text(
                 "${Greeting.of(s.hourOfDay)}・${Format.dateLong(s.calc.today)}",
