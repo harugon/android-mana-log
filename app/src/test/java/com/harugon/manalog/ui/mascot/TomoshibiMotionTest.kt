@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.IEEErem
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -389,6 +390,122 @@ class TomoshibiMotionTest {
             motion.advance(frame)
             assertTrue("目を見開かないこと", motion.pose.eyeLeft < 0.6f)
         }
+    }
+
+    @Test
+    fun interruptionKeepsTheMomentum() {
+        val dt = 1f / 240f
+        // 回りながら跳び上がっている途中で、つつかれる
+        for (at in listOf(0.35f, 0.42f, 0.5f)) {
+            val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true }
+            repeat(240) { motion.advance(dt) }
+            motion.celebrate()
+            repeat((at / dt).toInt()) { motion.advance(dt) }
+            val a = motion.pose
+            motion.advance(dt)
+            val b = motion.pose
+            motion.poke()
+            motion.advance(dt)
+            val c = motion.pose
+            // 次の演技に引かれて遅くなるが、急に止まったり、逆に戻ったりはしない
+            val turning = (b.turn - a.turn) / dt
+            val rising = (b.lift - a.lift) / dt
+            assertTrue("回っていること: $turning", turning > 5f)
+            // 一回転した分は、同じ向きとみなす
+            val turned = (c.turn - b.turn).IEEErem(2 * kotlin.math.PI.toFloat()) / dt
+            assertTrue("回る勢いが続くこと（$at 秒）: $turning → $turned", turned > turning * 0.5f)
+            // いちばん高いところの近くでは、もう上がる勢いがない
+            if (rising > 100f) assertTrue("跳ぶ勢いが続くこと（$at 秒）: $rising → ${(c.lift - b.lift) / dt}", (c.lift - b.lift) / dt > rising * 0.4f)
+        }
+    }
+
+    @Test
+    fun looksWhereItIsGoingBeforeWalking() {
+        var walks = 0
+        for (seed in 1..8) {
+            val motion = TomoshibiMotion(MascotMood.IDLE, seed = seed).apply { roomLeft = 150f; roomRight = 150f; roam = 120f }
+            var last = 0f
+            var moving = false
+            repeat(60 * 40) {
+                motion.advance(frame)
+                val speed = (motion.pose.shift - last) / frame
+                last = motion.pose.shift
+                // 歩き出したとき、もう行き先を見ている
+                if (!moving && abs(speed) > 6f) {
+                    moving = true
+                    walks++
+                    assertTrue("seed=$seed ${it * frame}秒 速さ $speed 視線 ${motion.pose.lookX}", motion.pose.lookX * kotlin.math.sign(speed) > 0.5f)
+                } else if (abs(speed) < 0.5f) moving = false
+            }
+        }
+        assertTrue("歩くこと: $walks", walks > 8)
+    }
+
+    @Test
+    fun leansIntoTheWalkAndBackWhenStopping() {
+        fun lean(motion: TomoshibiMotion, seconds: Float): List<Float> = List((seconds / frame).toInt()) {
+            motion.advance(frame)
+            motion.pose.lean
+        }
+        val motion = TomoshibiMotion(MascotMood.IDLE, seed = 1).apply { calm = true }
+        motion.advance(frame)
+        motion.walk = 1f
+        val start = lean(motion, 0.6f).max()
+        val steady = lean(motion, 2f).takeLast(20).average().toFloat()
+        motion.walk = 0f
+        val stop = lean(motion, 1f).min()
+        assertTrue("歩き出しは前のめり: $start > $steady", start > steady + 0.03f)
+        assertTrue("止まるときは後ろへ: $stop", stop < -0.02f)
+    }
+
+    /** [seconds] 秒のうち、[Tempo] ごとに描いたコマ数 */
+    private fun drawn(motion: TomoshibiMotion, hz: Int, seconds: Float, sizeDp: Float = 168f, each: (Tempo) -> Unit = {}): IntArray {
+        val counts = IntArray(Tempo.entries.size)
+        val vsync = 1_000_000_000L / hz
+        var elapsed = 0L
+        repeat((seconds * hz).toInt()) {
+            elapsed += vsync
+            val tempo = Tempo.of(motion.haste * sizeDp / TOMOSHIBI_SPAN)
+            each(tempo)
+            if (elapsed >= tempo.minNanos) {
+                motion.advance(elapsed / 1e9f)
+                elapsed = 0
+                counts[tempo.ordinal]++
+            }
+        }
+        return counts
+    }
+
+    @Test
+    fun drawsFinelyWhileMovingAndRestsWhenStill() {
+        // 集中しているあいだは、ほとんど間引く
+        val quiet = TomoshibiMotion(MascotMood.IDLE, seed = 2).apply { calm = true }
+        drawn(quiet, 120, 2f)
+        val still = drawn(quiet, 120, 30f)
+        assertTrue("落ち着いているときは間引くこと: ${still.toList()}", still.sum() < 30 * 48)
+
+        // 跳んでいるあいだは、画面の更新ごとに描く
+        for (hz in listOf(60, 90, 120)) {
+            val motion = TomoshibiMotion(MascotMood.IDLE, seed = 2).apply { calm = true }
+            drawn(motion, hz, 2f)
+            motion.celebrate()
+            val jump = drawn(motion, hz, 1f)
+            assertEquals("${hz}Hz", hz, jump[Tempo.FULL.ordinal])
+        }
+    }
+
+    @Test
+    fun blinksAreNeverDrawnAtTheSlowRate() {
+        val motion = TomoshibiMotion(MascotMood.IDLE, seed = 2).apply { calm = true }
+        drawn(motion, 120, 1f)
+        var blinks = 0
+        drawn(motion, 120, 30f) { tempo ->
+            if (motion.pose.eyeLeft < 0.95f) {
+                blinks++
+                assertTrue("まばたきの途中で間引いている", tempo != Tempo.REST)
+            }
+        }
+        assertTrue(blinks > 20)
     }
 
     @Test

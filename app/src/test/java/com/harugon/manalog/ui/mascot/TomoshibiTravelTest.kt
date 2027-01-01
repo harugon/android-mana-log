@@ -122,6 +122,47 @@ class TomoshibiTravelTest {
     }
 
     @Test
+    fun changesDirectionInTheAirWithoutJumping() {
+        val traveler = TomoshibiTraveler()
+        val home = seat("home", 400f, 300f)
+        val timer = seat("timer", 50f, 1500f, side = 150f)
+        val calendar = seat("calendar", 700f, 100f)
+        traveler.settle(home, width)
+        traveler.settle(timer, width)
+        val first = traveler.trip!!
+        first.elapsed = TouchActs.LEAP_AT + TouchActs.LEAP_FLIGHT * 0.5f
+        val at = first.at
+        val side = first.side
+        val speed = first.velocity
+        assertTrue("途中にいること", at.y in 600f..1300f && speed.y > 1000f)
+
+        traveler.settle(calendar, width)
+        val second = traveler.trip!!
+        assertEquals("いまいるところから向かう", 0f, (second.at - at).getDistance(), 1f)
+        assertEquals(side, second.side, 0.5f)
+        second.elapsed = 0.002f
+        assertEquals("勢いが続くこと", 0f, (second.velocity - speed).getDistance(), speed.getDistance() * 0.1f)
+        second.elapsed = second.seconds
+        assertEquals("次の居場所に着くこと", 0f, (second.at - calendar.at).getDistance(), 0.5f)
+    }
+
+    @Test
+    fun followsFromHalfwayEvenIfTheScreenIsAlreadyGone() {
+        val traveler = TomoshibiTraveler()
+        val home = seat("home", 400f, 300f)
+        val timer = seat("timer", 50f, 1500f)
+        traveler.settle(home, width)
+        traveler.settle(timer, width)
+        traveler.leave(home)
+        val first = traveler.trip!!
+        first.elapsed = TouchActs.LEAP_AT + TouchActs.LEAP_FLIGHT * 0.4f
+        val at = first.at
+        traveler.leave(timer)
+        traveler.settle(seat("calendar", 700f, 100f), width)
+        assertEquals(0f, (traveler.trip!!.at - at).getDistance(), 1f)
+    }
+
+    @Test
     fun looksTheSameWhereItArrives() {
         val before = seat("home", 400f, 300f)
         repeat(45) { before.controller.motion.advance(1f / 60f) }

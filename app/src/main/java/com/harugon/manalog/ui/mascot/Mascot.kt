@@ -38,16 +38,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -82,13 +85,10 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** 落ち着いているときに描き直す間隔（約30コマ/秒）。ゆっくりした動きには足りて、電池を節約できる */
-private const val REST_FRAME_NANOS = 30_000_000L
-
 /**
  * 応援キャラクター「ともしび」。アプリアイコンの炎をもとにしたオリジナルキャラクター。
  * 息をする・まばたきする・よそ見をするほか、ときどき手をふったり、のびをしたりする（[TomoshibiMotion]）。
- * 画面の外にスクロールしたときや、アプリが裏にあるときは止まる。
+ * 描き直す間隔は動きの速さで変える（[Tempo]）。画面の外にスクロールしたときや、アプリが裏にあるときは止まる。
  *
  * @param celebrateKey 値が変わるたびに、跳んで一回転する
  * @param habit 続ける過ごし方（本を読む・お茶を飲むなど）
@@ -144,6 +144,7 @@ fun Tomoshibi(
         motion.calm = calm
         motion.habit = habit
         motion.roam = roam
+        controller.brisk = false
         if (still || !motion.started) {
             controller.pose = TomoshibiPose.still(mood, level, habit = habit.takeIf { mood != MascotMood.SLEEPY }, radiance = currentRadiance)
         }
@@ -154,7 +155,7 @@ fun Tomoshibi(
             withInfiniteAnimationFrameNanos { now ->
                 if (last < 0) last = now
                 val elapsed = now - last
-                if (!motion.resting || elapsed >= REST_FRAME_NANOS) {
+                if (elapsed >= controller.tempo(size.value, now).minNanos) {
                     motion.walk = currentWalk() + if (traveler != null && place != null) traveler.walkOf(place) else 0f
                     motion.look = currentLook()
                     motion.radiance = currentRadiance
@@ -184,6 +185,9 @@ fun Tomoshibi(
     Canvas(
         modifier
             .size(size)
+            // 更新の速さの希望は、専用のレイヤーがあるときだけ画面に伝わる
+            .preferredFrameRate(if (controller.brisk) FrameRateCategory.High else FrameRateCategory.Default)
+            .graphicsLayer()
             .onGloballyPositioned {
                 inView = !it.boundsInWindow().isEmpty
                 controller.origin = it.positionInWindow()

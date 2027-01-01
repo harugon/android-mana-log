@@ -95,6 +95,19 @@ class TomoshibiController internal constructor(mood: MascotMood, level: Int) {
     internal var origin = Offset.Zero
     internal var side = 0f
 
+    /** 速く動いているあいだは true。画面に高い更新の速さ（120Hz など）を頼む */
+    internal var brisk by mutableStateOf(false)
+    private var briskUntil = 0L
+
+    /** 描き直す間隔を決める。[sizeDp] は描画範囲の一辺、[now] はコマの時刻 */
+    internal fun tempo(sizeDp: Float, now: Long): Tempo {
+        val tempo = Tempo.of(motion.haste * sizeDp / TOMOSHIBI_SPAN * tomoshibiScale(motion.level))
+        // 画面の速さが何度も切り替わらないよう、しばらく続ける
+        if (tempo == Tempo.FULL) briskUntil = now + BRISK_NANOS
+        brisk = now < briskUntil
+        return tempo
+    }
+
     /** 画面の座標を、ともしびの座標（いつもの足もとが原点、右・上が正）にする */
     internal fun toBody(window: Offset): Offset {
         val u = side / TOMOSHIBI_SPAN * tomoshibiScale(motion.level)
@@ -129,6 +142,7 @@ class TomoshibiController internal constructor(mood: MascotMood, level: Int) {
 
     private companion object {
         const val LOOK_DISTANCE = 120f
+        const val BRISK_NANOS = 500_000_000L
     }
 }
 
