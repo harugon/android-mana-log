@@ -107,6 +107,9 @@ data class TomoshibiPose(
     val prop: TomoshibiProp = TomoshibiProp.NONE,
     val propScale: Float = 0f,
     val propPhase: Float = 0f,
+    /** 指し棒の伸び（0=持っていない。負=左手、正=右手）と、棒の角度（度。0=真横、正=上） */
+    val stick: Float = 0f,
+    val stickAngle: Float = -45f,
     /** うれしくてハートが出る度合い */
     val love: Float = 0f,
     /** ハイタッチの星が広がる進み具合（0=なし）と、手の側（-1=左、1=右） */

@@ -33,11 +33,16 @@ import kotlin.math.abs
  *
  * 移動しているあいだは、次の画面のともしびの動きを [TravelLayer] がいちばん手前に描き、居場所のほうは描かない。
  * 表情や姿勢は前の画面のともしびから引き継ぐので、描く場所が替わっても見た目はつながる。
+ *
+ * 画面の中でも、グラフの説明などのために別の場所へ出向くことがある（[Seat.guest]）。用が済むと、もとの居場所へ跳んで戻る。
  */
 
-/** 画面の中の、ともしびの居場所 */
+/**
+ * 画面の中の、ともしびの居場所
+ * @param guest 案内のために、画面の中で一時的に出向いている場所
+ */
 @Stable
-internal class Seat(val controller: TomoshibiController, val screen: Any) {
+internal class Seat(val controller: TomoshibiController, val screen: Any, val guest: Boolean = false) {
     /** 移動中や、次の画面へ行ったあとは描かない */
     var empty by mutableStateOf(false)
     var inView = false
@@ -122,12 +127,22 @@ class TomoshibiTraveler {
     /** [seat] の位置が決まった。直前まで別の画面にいたなら、そこから移動してくる */
     internal fun settle(seat: Seat, windowWidth: Float) {
         seats += seat
-        val before = current ?: left?.takeIf { SystemClock.uptimeMillis() - leftAt < RECENT_MILLIS }
+        val gone = left?.takeIf { SystemClock.uptimeMillis() - leftAt < RECENT_MILLIS }
+        // 案内先から次の案内先へ移るときは、もとの居場所ではなく、いままでいたところから向かう
+        val before = gone?.takeIf { it.guest && seat.guest } ?: current ?: gone
+        val home = current
         current = seat
         left = null
-        if (before == null || before === seat || before.screen === seat.screen || !before.placed) return
+        if (before == null || before === seat || !before.placed) return
+        if (before.screen === seat.screen && !seat.guest) return
         before.empty = true
-        if (!seat.inView) return
+        home?.empty = true
+        if (seat.inView) head(before, seat, windowWidth) else trip = null
+        home?.coming = null
+    }
+
+    /** [before] にいたともしびが、[seat] へ向かう */
+    private fun head(before: Seat, seat: Seat, windowWidth: Float) {
         seat.controller.motion.adopt(before.controller.motion)
         seat.controller.pose = seat.controller.motion.pose
         seat.empty = true
@@ -156,11 +171,13 @@ class TomoshibiTraveler {
         if (trip?.to === seat) trip = null
         if (current !== seat) return
         // 戻る操作を途中でやめたときなど、前の画面が残っていれば、そこにいることにする
-        current = seats.lastOrNull()?.also {
-            it.empty = false
-            it.coming = null
-        }
-        if (current == null && seat.placed) {
+        val back = seats.lastOrNull()
+        current = back
+        back?.empty = false
+        back?.coming = null
+        // 案内が終わったら、見えているあいだに、もとの居場所へ跳んで戻る
+        if (seat.guest && back != null && back.placed && back.inView && seat.inView) head(seat, back, 0f)
+        if ((current == null || seat.guest) && seat.placed) {
             left = seat
             leftAt = SystemClock.uptimeMillis()
         }

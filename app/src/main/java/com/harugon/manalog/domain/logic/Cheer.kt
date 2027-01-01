@@ -24,7 +24,13 @@ enum class CheerSituation(val label: String, val hint: String) {
     NEAR_LEVEL_UP("成長間近", "ともしびがもうすぐ成長する"),
     LEVEL_UP("成長", "ともしびと森が成長した"),
     TREASURE("記念", "記念の宝物が増えた"),
+    OFFER("さそい", "少しだけ一緒に勉強しようと軽くさそう。最後は「？」で終える"),
+    OFFER_USUAL("いつもの時間", "いつも勉強を始めるころに、一緒に始めようとさそう。最後は「？」で終える"),
+    OFFER_DECLINED("またあとで", "さそいを断られたときの、気にしないでねというやさしい返事"),
     ;
+
+    /** 相手に聞いている文でなければならないか（吹き出しの下に、返事のボタンを出す） */
+    val asks: Boolean get() = this == OFFER || this == OFFER_USUAL
 
     companion object {
         fun forNotification(type: NotificationType): CheerSituation = when (type) {
@@ -203,6 +209,22 @@ object CheerBank {
             "宝物がひとつ増えたね。森がもっとにぎやかに！",
             "毎日の足あとが、宝物になって届いたよ。",
         ),
+        CheerSituation.OFFER to listOf(
+            "今日の勉強はこれからだね。少しだけ一緒にやってみる？",
+            "ちょっとだけ、ぼくと一緒に始めてみない？",
+            "ほんの少しだけ、一緒に本をひらいてみる？",
+            "ぼくも勉強したくなってきた！少しだけ付き合ってくれる？",
+        ),
+        CheerSituation.OFFER_USUAL to listOf(
+            "そろそろ、いつもの時間だね。少しだけ一緒にやってみる？",
+            "いつもの時間だ！ぼくは準備できてるよ。一緒に始める？",
+            "この時間になると、うずうずするんだ。一緒にどう？",
+        ),
+        CheerSituation.OFFER_DECLINED to listOf(
+            "わかった！気が向いたら、いつでも声をかけてね。",
+            "うん、またあとでね。ぼくはここでのんびりしてるよ。",
+            "大丈夫だよ。きみのペースがいちばん！",
+        ),
     )
 
     fun all(situation: CheerSituation): List<String> = lines.getValue(situation)
@@ -267,6 +289,7 @@ object CheerPrompt {
         DIGIT("数字入り"),
         BANNED("使わない言葉"),
         NOT_JAPANESE("日本語でない"),
+        NOT_ASKING("問いかけでない"),
     }
 
     /** 返事を読み取った結果。[rejected] は、場面は分かったが条件に合わず使わなかった文の数 */
@@ -299,7 +322,11 @@ object CheerPrompt {
             pending = null
             if (situation in out) return@forEach
             val text = shorten(full)
-            val why = if (hasBannedWord(full)) Reject.BANNED else rejectReason(text)
+            val why = when {
+                hasBannedWord(full) -> Reject.BANNED
+                situation.asks && text.last() !in "？?" -> Reject.NOT_ASKING
+                else -> rejectReason(text)
+            }
             if (why == null) out[situation] = text else rejected[why] = (rejected[why] ?: 0) + 1
         }
         return Reading(out, rejected)

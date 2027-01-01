@@ -1,5 +1,6 @@
 package com.harugon.manalog.ui.forest
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,10 +17,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -28,6 +35,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,9 +43,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.logic.GrowthTable
+import com.harugon.manalog.domain.logic.Memories
+import com.harugon.manalog.domain.logic.Memory
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.domain.model.UnlockCondition
 import com.harugon.manalog.ui.MainViewModel
@@ -56,11 +68,12 @@ import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.theme.LocalAccentColors
 import com.harugon.manalog.ui.theme.LocalStatusColors
+import java.time.LocalDate
 
 /** 学習の森（仕様 8.2）。ホームから遷移する */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ForestScreen(vm: MainViewModel, onBack: () -> Unit, onOpenCollection: () -> Unit) {
+fun ForestScreen(vm: MainViewModel, onBack: () -> Unit, onOpenCollection: () -> Unit, onOpenDay: (LocalDate) -> Unit = {}) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val cheer by vm.cheer.collectAsStateWithLifecycle()
     val celebration by vm.celebration.collectAsStateWithLifecycle()
@@ -120,7 +133,7 @@ fun ForestScreen(vm: MainViewModel, onBack: () -> Unit, onOpenCollection: () -> 
                 onTomoshibiTap = {
                     celebrateKey++
                     vm.nextCheer()
-                    speech = vm.cheer.value?.message
+                    speech = vm.cheer.value?.plain
                 },
                 description = forestDescription(g, scene),
             )
@@ -130,6 +143,7 @@ fun ForestScreen(vm: MainViewModel, onBack: () -> Unit, onOpenCollection: () -> 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LevelCard(g)
+            MemoriesCard(s.memories, onOpenDay)
             NextSceneryCard(g)
             CollectionCard(g, onOpenCollection)
             LevelHistoryCard(g)
@@ -202,6 +216,55 @@ private fun LevelCard(g: GrowthState) {
             )
         }
     }
+}
+
+/** 閉じているときに出す、思い出の数 */
+private const val FEW_MEMORIES = 4
+
+/** ともしびと過ごした日々。思い出をタップすると、その日の記録をひらく */
+@Composable
+private fun MemoriesCard(m: Memories, onOpenDay: (LocalDate) -> Unit) {
+    if (m.all.isEmpty()) return
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    SectionCard(title = "ともしびとの思い出") {
+        Text("出会って${m.daysTogether}日目", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            if (m.studyDays > 0) "そのうち${m.studyDays}日、一緒に学びました" else "一緒に学んだ日が、ここに増えていきます",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        (if (showAll) m.all else m.all.take(FEW_MEMORIES)).forEach { memory ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(onClickLabel = "この日の記録を見る") { onOpenDay(memory.date) }
+                    .heightIn(min = 52.dp)
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(memoryIcon(memory.kind), contentDescription = null, tint = LocalAccentColors.current.flameText, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(memory.title, style = MaterialTheme.typography.bodyLarge)
+                    Text(Format.dateLong(memory.date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (m.all.size > FEW_MEMORIES) {
+            TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "閉じる" else "すべて見る（${m.all.size}）") }
+        }
+    }
+}
+
+private fun memoryIcon(kind: Memory.Kind) = when (kind) {
+    Memory.Kind.MEET -> Icons.Rounded.Favorite
+    Memory.Kind.FIRST_STUDY -> Icons.AutoMirrored.Rounded.MenuBook
+    Memory.Kind.FIRST_GOAL -> Icons.Rounded.EmojiEvents
+    Memory.Kind.STREAK -> Icons.Rounded.Whatshot
+    Memory.Kind.TOTAL_HOURS -> Icons.Rounded.Schedule
+    Memory.Kind.BEST_DAY -> Icons.Rounded.WbSunny
 }
 
 @Composable

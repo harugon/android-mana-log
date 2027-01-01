@@ -38,8 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.harugon.manalog.domain.logic.Idleness
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.MascotReactions
@@ -96,6 +99,9 @@ import kotlin.random.Random
  * @param roam 自分で歩き回る範囲（ともしびの座標。0=その場にいる）
  * @param onLand 持ち上げられたあと、地面に落ちたとき
  * @param seat true のとき、この画面のともしびの居場所として扱う。画面を切り替えると、前の画面の居場所から移ってくる（[TravelLayer]）
+ * @param guest 同じ画面の中で、案内のために出向いている居場所（[seat] と合わせて使う）。なくなると、もとの居場所へ跳んで戻る
+ * @param point 指さす方向（右・上が正）。null のときは指ささない
+ * @param nap しばらく画面にさわられないとき、まわりを眺めたり、うとうとしたりする
  * @param speech 話しているひとこと。変わると口を動かす
  * @param animate false のときは静止画として描く（設定・アニメーション削減時）
  * @param calm true のときは、息とまばたきだけにする（集中しているときに気が散らないように）
@@ -120,6 +126,9 @@ fun Tomoshibi(
     speech: String? = null,
     onLand: () -> Unit = {},
     seat: Boolean = false,
+    guest: Boolean = false,
+    point: Offset? = null,
+    nap: Boolean = true,
     controller: TomoshibiController = rememberTomoshibiController(mood, level),
     previewPose: TomoshibiPose? = null,
 ) {
@@ -130,7 +139,7 @@ fun Tomoshibi(
     val finger = LocalFinger.current
     val traveler = LocalTraveler.current.takeIf { seat && !still }
     val screen = LocalLifecycleOwner.current
-    val place = remember(traveler, screen, controller) { traveler?.let { Seat(controller, screen) } }
+    val place = remember(traveler, screen, controller) { traveler?.let { Seat(controller, screen, guest) } }
     val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat()
     if (traveler != null && place != null) DisposableEffect(traveler, place) { onDispose { traveler.leave(place) } }
     val currentWalk by rememberUpdatedState(walk)
@@ -138,15 +147,17 @@ fun Tomoshibi(
     val currentRadiance by rememberUpdatedState(radiance)
     val currentLand by rememberUpdatedState(onLand)
 
-    LaunchedEffect(still, inView, mood, level, calm, habit, roam, if (still) radiance else 0f) {
+    LaunchedEffect(still, inView, mood, level, calm, habit, roam, point, nap, if (still) radiance else 0f) {
         motion.mood = mood
         motion.level = level
         motion.calm = calm
         motion.habit = habit
         motion.roam = roam
+        if (point != null) motion.point(point.x, point.y) else motion.unpoint()
         controller.brisk = false
         if (still || !motion.started) {
             controller.pose = TomoshibiPose.still(mood, level, habit = habit.takeIf { mood != MascotMood.SLEEPY }, radiance = currentRadiance)
+                .let { if (point != null) it.pointing(point.x, point.y) else it }
         }
         if (still || !inView) return@LaunchedEffect
         var last = -1L
@@ -159,6 +170,7 @@ fun Tomoshibi(
                     motion.walk = currentWalk() + if (traveler != null && place != null) traveler.walkOf(place) else 0f
                     motion.look = currentLook()
                     motion.radiance = currentRadiance
+                    motion.idleness = if (nap && finger != null) finger.idleness() else Idleness.AWAKE
                     controller.follow(finger)
                     val landings = motion.landings
                     motion.advance(elapsed / 1e9f)
@@ -374,6 +386,7 @@ internal fun Modifier.mascotSemantics(line: String, tapLabel: String, chat: Masc
  * 専用のひとことを返し、[MascotReactions.SPIN_AT] 回でくるっと回る。
  * なでる・押さえる・持ち上げる・転がす・ハイタッチにも応える（[tomoshibiTouch]）。
  * @param calm 自分からは大きく動かない（[Tomoshibi] の calm）
+ * @param away ほかの場所へ出向いていて、ここにはいない（吹き出しだけを残す）
  */
 @Composable
 fun MascotCard(
@@ -389,6 +402,8 @@ fun MascotCard(
     tapLabel: String = "別のひとことを聞く",
     calm: Boolean = false,
     habit: MascotHabit? = null,
+    nap: Boolean = true,
+    away: Boolean = false,
 ) {
     val controller = rememberTomoshibiController(mood, level)
     val chat = rememberMascotChat(controller, mood, animate, onTap)
@@ -408,12 +423,13 @@ fun MascotCard(
             mood = mood,
             celebrateKey = celebrateKey,
             // 持ち上げたり転がしたりすると、吹き出しの前へ出る
-            modifier = Modifier.zIndex(1f).tomoshibiTouch(controller, lively = !chat.still, onTap = chat::tap, onTouch = chat::touch),
+            modifier = Modifier.zIndex(1f).alpha(if (away && chat.still) 0f else 1f).tomoshibiTouch(controller, lively = !chat.still, onTap = chat::tap, onTouch = chat::touch),
             size = size,
             level = level,
             animate = animate,
             calm = calm,
             habit = habit,
+            nap = nap,
             speech = shown,
             onLand = { chat.touch(MascotTouch.LAND) },
             seat = true,
@@ -427,15 +443,18 @@ fun MascotCard(
 /** 吹き出しの改行：小さい「ょ」や「。」を行の先頭に置かず、端末が対応していれば文節で折り返す */
 internal val PhraseLineBreak = LineBreak(LineBreak.Strategy.Simple, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase)
 
-/** @param below true のとき、しっぽを下の真ん中に付ける（ともしびの頭の上に出す吹き出し） */
+/**
+ * @param below true のとき、しっぽを下に付ける（ともしびの頭の上に出す吹き出し）
+ * @param tail [below] のときの、しっぽの横の位置（-1=左端、0=真ん中、1=右端）
+ */
 @Composable
-fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier, below: Boolean = false) {
+fun SpeechBubble(message: String, aiGenerated: Boolean, modifier: Modifier = Modifier, below: Boolean = false, tail: Float = 0f) {
     val accents = LocalAccentColors.current
     val bubble = accents.bubble
     Box(modifier) {
         // しっぽ：先が丸く、ともしびのほうへふわっと曲がる形
         if (below) {
-            Canvas(Modifier.size(24.dp, 14.dp).align(Alignment.BottomCenter)) {
+            Canvas(Modifier.size(24.dp, 14.dp).align(BiasAlignment(tail, 1f))) {
                 val w = size.width
                 val h = size.height
                 val p = Path().apply {

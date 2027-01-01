@@ -46,6 +46,19 @@ object HomeLife {
         Scene.MORNING, Scene.STROLL, Scene.SLEEP, Scene.PARTY, Scene.TOGETHER -> null
     }
 
+    /** しばらくさわられないとき、うとうとしてよいか。いっしょに勉強しているあいだは眠らない */
+    fun mayNap(scene: Scene): Boolean = scene != Scene.TOGETHER
+
+    /**
+     * ホーム以外の画面での過ごし方。ホームでの続きをしながら、ついてくる。
+     * 眠る時間でも画面を見ているあいだは、うとうとしながら付き合う。
+     */
+    fun along(scene: Scene, timerHabit: MascotHabit? = null): MascotHabit? = when (scene) {
+        Scene.SLEEP -> MascotHabit.DOZE
+        Scene.TOGETHER -> timerHabit
+        else -> habit(scene)
+    }
+
     /** そばにランタンを灯すか */
     fun lantern(scene: Scene, hour: Int): Boolean = scene == Scene.SLEEP || hour >= 19 || hour < 4
 

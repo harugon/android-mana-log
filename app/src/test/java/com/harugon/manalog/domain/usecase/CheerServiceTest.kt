@@ -6,6 +6,7 @@ import com.harugon.manalog.data.ai.ErrorCodes
 import com.harugon.manalog.data.prefs.AppSettings
 import com.harugon.manalog.data.prefs.CheerCache
 import com.harugon.manalog.domain.logic.CheerContext
+import com.harugon.manalog.domain.logic.CheerPrompt
 import com.harugon.manalog.domain.logic.CheerSituation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -73,6 +74,9 @@ class CheerServiceTest {
         override suspend fun diagnostics(): String = "診断"
     }
 
+    /** 場面を何回に分けて頼むか */
+    private val batches = CheerPrompt.batches(ctx).size
+
     private fun service(gen: CheerGenerator) = CheerService(repo, gen)
 
     @Test
@@ -98,7 +102,7 @@ class CheerServiceTest {
         val s = service(gen)
         s.refreshInForeground(repo.current(), ctx, now)
         assertEquals(1, gen.downloads)
-        assertEquals("場面を分けて頼む", 3, gen.generations)
+        assertEquals("場面を分けて頼む", batches, gen.generations)
         assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
     }
 
@@ -192,7 +196,7 @@ class CheerServiceTest {
         s.refreshInForeground(repo.current(), ctx, now)
         assertEquals(CheerService.AiState.FAILED, s.aiState.value)
         assertEquals(ErrorCodes.UNUSABLE_RESPONSE, s.lastError.value)
-        assertEquals("足りない分をもう一度だけ頼む", 4, gen.generations)
+        assertEquals("足りない分をもう一度だけ頼む", batches + 1, gen.generations)
         // 次に直せるように、返事の様子が詳しい情報に残る
         val details = s.details.value.orEmpty()
         assertTrue(details, details.contains("使えた文: 0（必要 4）"))
@@ -216,7 +220,7 @@ class CheerServiceTest {
     @Test
     fun askingAgainFillsMissingLines() = runBlocking {
         val gen = FakeGenerator().apply {
-            next = { n -> CheerGenerator.Result.Text(if (n == 4) goodText else "うまく作れませんでした。") }
+            next = { n -> CheerGenerator.Result.Text(if (n == batches + 1) goodText else "うまく作れませんでした。") }
         }
         val s = service(gen)
         s.refreshInForeground(repo.current(), ctx, now)
@@ -242,7 +246,7 @@ class CheerServiceTest {
         gen.gate!!.complete(Unit)
         first.await()
         assertEquals(CheerService.AiState.ACTIVE, s.aiState.value)
-        assertEquals(3, gen.generations)
+        assertEquals(batches, gen.generations)
     }
 
     @Test

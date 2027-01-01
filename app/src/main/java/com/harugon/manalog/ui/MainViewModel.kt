@@ -8,13 +8,17 @@ import com.harugon.manalog.AppContainer
 import com.harugon.manalog.data.prefs.SettingsRepository
 import com.harugon.manalog.data.repository.DataSnapshot
 import com.harugon.manalog.ManaLogApp
+import com.harugon.manalog.domain.logic.ChartInsights
+import com.harugon.manalog.domain.logic.CheerSituation
 import com.harugon.manalog.domain.logic.GrowthCalculator
 import com.harugon.manalog.domain.logic.MinuteWindow
+import com.harugon.manalog.domain.logic.RhythmTalk
 import com.harugon.manalog.domain.logic.StatsCalculator
 import com.harugon.manalog.domain.logic.StudyRecap
 import com.harugon.manalog.domain.logic.StudyTimerState
 import com.harugon.manalog.domain.logic.TimerConfig
 import com.harugon.manalog.domain.logic.TimerMode
+import com.harugon.manalog.domain.logic.TomoshibiAgent
 import com.harugon.manalog.domain.model.AchievementMode
 import com.harugon.manalog.domain.model.GrowthCelebration
 import com.harugon.manalog.domain.usecase.CsvExporter
@@ -70,19 +74,66 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private val cheerSeed = MutableStateFlow(0)
 
-    val cheer: StateFlow<CheerUi?> = combine(stats, cheerSeed) { s, seed ->
+    /** 「またあとで」と断られた日。次にタップするか、学習を始めるまで、そのことへの返事を出す */
+    private val offerDeclined = MutableStateFlow<String?>(null)
+
+    /** ホームのともしびが話すこと。何を話すかは [TomoshibiAgent] が決め、言い回しは応援文の用意から選ぶ */
+    val cheer: StateFlow<CheerUi?> = combine(stats, cheerSeed, offerDeclined, container.studyTimer.state) { s, seed, declined, timer ->
         if (s == null) return@combine null
         val settings = s.snapshot.settings
         val ctx = container.cheerService.context(settings, s.calc, s.now, s.growth)
-        val situation = ctx.homeSituation()
+        val talk = if (declined == ctx.date.toString() && timer == null && ctx.todaySeconds == 0L) {
+            TomoshibiAgent.Talk(CheerSituation.OFFER_DECLINED)
+        } else {
+            TomoshibiAgent.talk(
+                TomoshibiAgent.Situation(
+                    cheer = ctx,
+                    usualStart = s.rhythm.usualStart(ctx.date),
+                    timerActive = timer != null,
+                    guiding = s.guideVisible,
+                    offersEnabled = settings.offersEnabled,
+                    declinedToday = settings.offerDeclinedDate == ctx.date.toString(),
+                ),
+                turn = seed,
+                special = s.memories.special(),
+                facts = talkFacts(s),
+            )
+        }
+        val fact = talk.fact
+        val situation = talk.situation ?: ctx.homeSituation()
         CheerUi(
-            message = container.cheerService.line(settings, ctx, situation, seed),
+            message = fact ?: container.cheerService.line(settings, ctx, situation, talk.seed),
             mood = ctx.mood(),
-            aiGenerated = seed == 0 && container.cheerService.isAiLine(settings, ctx, situation),
+            aiGenerated = fact == null && talk.seed == 0 && container.cheerService.isAiLine(settings, ctx, situation),
             shouldCelebrate = ctx.achieved && settings.celebratedDate != ctx.date.toString(),
             date = ctx.date.toString(),
+            help = talk.help,
+            plain = container.cheerService.line(settings, ctx, ctx.homeSituation(), seed),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** タップされたときの話題：思い出・グラフの気づき・学習リズム */
+    private fun talkFacts(s: StatsBundle): List<TomoshibiAgent.Fact> = listOfNotNull(
+        s.memories.recall(),
+        s.insights.firstOrNull()?.let { TomoshibiAgent.Fact(ChartInsights.INVITE, TomoshibiAgent.Help.Charts) },
+        s.rhythm.usualStart(s.calc.today)?.let { TomoshibiAgent.Fact(RhythmTalk.line(it)) },
+    )
+
+    /** ともしびの誘いを「またあとで」と断った。その日はもう誘わない */
+    fun declineOffer() = viewModelScope.launch {
+        val date = cheer.value?.date ?: return@launch
+        offerDeclined.value = date
+        settingsRepository.setOfferDeclined(date)
+    }
+
+    fun setOffersEnabled(v: Boolean) = viewModelScope.launch { settingsRepository.setOffersEnabled(v) }
+
+    private val _chartTour = MutableStateFlow(false)
+
+    /** ホームで「見せて」と答えた。分析画面を開いたら、ともしびがグラフの説明を始める */
+    val chartTour: StateFlow<Boolean> = _chartTour.asStateFlow()
+    fun requestChartTour() { _chartTour.value = true }
+    fun consumeChartTour() { _chartTour.value = false }
 
     val aiCheerState = container.cheerService.aiState
     val aiCheerError = container.cheerService.lastError
@@ -142,6 +193,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     /** キャラクターをタップ：別のひとこと */
     fun nextCheer() {
+        offerDeclined.value = null
         cheerSeed.value = (cheerSeed.value + 1) % 50
     }
 

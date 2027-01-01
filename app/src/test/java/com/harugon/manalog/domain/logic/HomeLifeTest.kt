@@ -35,6 +35,23 @@ class HomeLifeTest {
     }
 
     @Test
+    fun keepsDoingTheSameThingOnOtherScreens() {
+        assertEquals(MascotHabit.READ, HomeLife.along(Scene.READING))
+        assertEquals(MascotHabit.TEA, HomeLife.along(Scene.TEA))
+        assertEquals("夜は、うとうとしながら付き合う", MascotHabit.DOZE, HomeLife.along(Scene.SLEEP))
+        assertEquals("勉強中は、その続きをする", MascotHabit.WRITE, HomeLife.along(Scene.TOGETHER, MascotHabit.WRITE))
+        assertNull(HomeLife.along(Scene.PARTY))
+    }
+
+    @Test
+    fun getsBoredThenNapsWhenLeftAlone() {
+        assertEquals(Idleness.AWAKE, Idleness.of(Idleness.BORED_MILLIS - 1))
+        assertEquals(Idleness.BORED, Idleness.of(Idleness.BORED_MILLIS))
+        assertEquals(Idleness.NAPPING, Idleness.of(Idleness.NAP_MILLIS))
+        Scene.entries.forEach { assertEquals("いっしょに勉強しているあいだだけは眠らない", it != Scene.TOGETHER, HomeLife.mayNap(it)) }
+    }
+
+    @Test
     fun lanternIsLitAtNight() {
         assertTrue(HomeLife.lantern(Scene.TEA, 20))
         assertTrue(HomeLife.lantern(Scene.SLEEP, 5))

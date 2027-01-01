@@ -1,6 +1,8 @@
 package com.harugon.manalog.ui.home
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.harugon.manalog.domain.logic.HomeLife
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotTouch
+import com.harugon.manalog.domain.logic.TomoshibiAgent
 import com.harugon.manalog.domain.model.GrowthState
 import com.harugon.manalog.ui.CheerUi
 import com.harugon.manalog.ui.common.SectionCard
@@ -47,6 +50,7 @@ import com.harugon.manalog.ui.forest.GrowthProgress
 import com.harugon.manalog.ui.forest.drawLantern
 import com.harugon.manalog.ui.forest.drawLanternGlow
 import com.harugon.manalog.ui.mascot.MascotCard
+import com.harugon.manalog.ui.mascot.MascotReplies
 import com.harugon.manalog.ui.mascot.SpeechBubble
 import com.harugon.manalog.ui.mascot.Tomoshibi
 import com.harugon.manalog.ui.mascot.TOMOSHIBI_SPAN
@@ -66,6 +70,28 @@ internal data class HomeMascot(
     val arrivals: Int = 0,
 )
 
+/** ともしびの「手伝おうか？」への返事。[onYes] は、手伝う内容ごとに呼び出し側で決める */
+internal class HelpReply(val help: TomoshibiAgent.Help?, val onYes: (TomoshibiAgent.Help) -> Unit, val onNo: () -> Unit)
+
+/** 手伝うことがあるときだけ、返事のボタンを出す。断れるのは、勉強の誘いだけ（ほかは、押さなければよい） */
+@Composable
+internal fun HelpReplies(reply: HelpReply, modifier: Modifier = Modifier) {
+    Box(Modifier.fillMaxWidth().animateContentSize(), contentAlignment = Alignment.CenterEnd) {
+        val help = reply.help ?: return@Box
+        MascotReplies(
+            yes = when (help) {
+                is TomoshibiAgent.Help.Study -> "${help.minutes}分だけやってみる"
+                TomoshibiAgent.Help.Charts -> "見せて"
+                TomoshibiAgent.Help.Memories -> "思い出を見る"
+            },
+            onYes = { reply.onYes(help) },
+            modifier = modifier,
+            no = "またあとで".takeIf { help is TomoshibiAgent.Help.Study },
+            onNo = reply.onNo,
+        )
+    }
+}
+
 private val MASCOT = 168.dp
 
 /** 吹き出しの高さ（2行分）。ひとことの長さが変わっても、下のカードが動かないようにする */
@@ -82,6 +108,7 @@ internal fun TomoshibiStage(
     forest: ForestScene,
     cheer: CheerUi,
     life: HomeMascot,
+    reply: HelpReply,
     celebrateKey: Int,
     animate: Boolean,
     onTap: () -> Unit,
@@ -139,10 +166,12 @@ internal fun TomoshibiStage(
                     speech = shown,
                     onLand = { chat.touch(MascotTouch.LAND) },
                     seat = true,
+                    nap = HomeLife.mayNap(life.scene),
                     controller = controller,
                 )
             }
         }
+        HelpReplies(reply, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             GrowthProgress(growth, animate, Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
@@ -160,6 +189,7 @@ internal fun TomoshibiCompactCard(
     growth: GrowthState,
     cheer: CheerUi,
     life: HomeMascot,
+    reply: HelpReply,
     celebrateKey: Int,
     animate: Boolean,
     onTap: () -> Unit,
@@ -176,7 +206,9 @@ internal fun TomoshibiCompactCard(
             animate = animate,
             size = 112.dp,
             habit = life.habit,
+            nap = HomeLife.mayNap(life.scene),
         )
+        HelpReplies(reply)
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             GrowthProgress(growth, animate, Modifier.weight(1f))

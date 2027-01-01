@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -42,11 +44,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +65,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.harugon.manalog.domain.logic.ChartInsight.Spot
+import com.harugon.manalog.domain.logic.ChartInsights
 import com.harugon.manalog.domain.logic.NotificationPlanner
 import com.harugon.manalog.domain.logic.PatternAnalyzer
 import com.harugon.manalog.domain.logic.StudyHeatmap
@@ -70,10 +78,13 @@ import com.harugon.manalog.ui.StatsBundle
 import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.common.SectionCard
 import com.harugon.manalog.ui.common.StatTile
+import com.harugon.manalog.ui.mascot.ChartGuide
+import com.harugon.manalog.ui.mascot.MascotReplies
 import com.harugon.manalog.ui.mascot.ScreenMascot
 import com.harugon.manalog.ui.groups.GroupColors
 import com.harugon.manalog.ui.groups.GroupDot
 import com.harugon.manalog.ui.theme.LocalStatusColors
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -82,6 +93,44 @@ import kotlin.math.abs
 fun AnalyticsScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit = {}) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val s = stats ?: return
+    val scope = rememberCoroutineScope()
+    // ともしびが、グラフを順に指さして説明する（null=いちばん上で出迎えている）
+    val insights = s.insights
+    var step by remember { mutableStateOf<Int?>(null) }
+    val weekSpot = remember { BringIntoViewRequester() }
+    val patternSpot = remember { BringIntoViewRequester() }
+    fun show(next: Int) {
+        val insight = insights.getOrNull(next) ?: return
+        val spot = if (insight.spot is Spot.Day) weekSpot else patternSpot
+        scope.launch {
+            // グラフが見えるところまで送ってから、ともしびが跳んでくる
+            spot.bringIntoView()
+            step = next
+            withFrameNanos { }
+            spot.bringIntoView()
+        }
+    }
+    val requested by vm.chartTour.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) {
+        if (requested) {
+            vm.consumeChartTour()
+            show(0)
+        }
+    }
+    val now = step?.let(insights::getOrNull)
+    val guide: @Composable (Float) -> Unit = { target ->
+        now?.let {
+            ChartGuide(
+                line = it.line,
+                target = target,
+                last = it === insights.last(),
+                level = s.growth.level.level,
+                animate = s.snapshot.settings.growth.animation,
+                onNext = { show(insights.indexOf(it) + 1) },
+                onClose = { step = null },
+            )
+        }
+    }
     Scaffold(topBar = { TopAppBar(title = { Text("分析") }) }) { padding ->
         Column(
             Modifier
@@ -91,15 +140,18 @@ fun AnalyticsScreen(vm: MainViewModel, onOpenDay: (LocalDate) -> Unit = {}) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ScreenMascot(ScreenTalk.Place.ANALYTICS, s)
+            Column {
+                ScreenMascot(ScreenTalk.Place.ANALYTICS, s, opening = ChartInsights.INVITE.takeIf { insights.isNotEmpty() }, away = now != null)
+                if (insights.isNotEmpty() && now == null) MascotReplies("見せて", onYes = { show(0) }, Modifier.align(Alignment.End))
+            }
             WeeklyReviewCard(s.weeklyReview)
-            SevenDaysCard(s)
+            SevenDaysCard(s, (now?.spot as? Spot.Day)?.date, guide, Modifier.bringIntoViewRequester(weekSpot))
             HeatmapCard(s, onOpenDay)
             Totals(s)
             AppBreakdown(s)
             if (s.snapshot.groups.isNotEmpty()) GroupBreakdown(s)
             Badges(s)
-            Pattern(s)
+            Pattern(s, now?.spot, guide, Modifier.bringIntoViewRequester(patternSpot))
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -181,14 +233,17 @@ private data class TrendStyle(val icon: ImageVector, val container: Color, val c
 
 /** 7日間のグラフ。矢印で1週間ずつさかのぼれる（利用開始日まで） */
 @Composable
-private fun SevenDaysCard(s: StatsBundle) {
+private fun SevenDaysCard(s: StatsBundle, focus: LocalDate?, guide: @Composable (Float) -> Unit, modifier: Modifier) {
     var weeksAgo by rememberSaveable { mutableIntStateOf(0) }
+    // 説明するのは、今日までの7日間
+    LaunchedEffect(focus) { if (focus != null) weeksAgo = 0 }
     val end = s.calc.today.minusWeeks(weeksAgo.toLong())
     val start = end.minusDays(6)
     val days = s.calc.days(start, end)
     val canGoBack = s.setupDate?.let { start > it } ?: false
     val title = if (weeksAgo == 0) "過去7日間" else "${weeksAgo}週前の7日間"
     SectionCard(
+        modifier,
         title = title,
         icon = Icons.Rounded.BarChart,
         action = {
@@ -207,7 +262,9 @@ private fun SevenDaysCard(s: StatsBundle) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
-        WeekBarChart(days, today = s.calc.today)
+        val spot = days.indexOfFirst { it.date == focus }
+        if (spot >= 0) guide((spot + 0.5f) / days.size)
+        WeekBarChart(days, today = s.calc.today, focus = focus.takeIf { spot >= 0 })
     }
 }
 
@@ -365,16 +422,18 @@ private fun Badges(s: StatsBundle) {
 }
 
 @Composable
-private fun Pattern(s: StatsBundle) {
-    val pattern = remember(s) { PatternAnalyzer.analyze(s.calc.today, s.zone, s.snapshot.usage, s.snapshot.manual) }
-    SectionCard(title = "学習パターン（直近14日間）", icon = Icons.Rounded.Schedule) {
+private fun Pattern(s: StatsBundle, focus: Spot?, guide: @Composable (Float) -> Unit, modifier: Modifier) {
+    val pattern = s.pattern
+    SectionCard(modifier, title = "学習パターン（直近14日間）", icon = Icons.Rounded.Schedule) {
         Text("曜日別", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(4.dp))
+        if (focus is Spot.Weekday) guide((StudyWeek.ORDER.indexOf(focus.day) + 0.5f) / StudyWeek.ORDER.size)
         WeekdayBars(pattern.byWeekday)
         Spacer(Modifier.height(12.dp))
         Text("時間帯別", style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(4.dp))
-        HourBars(pattern.byHour)
+        if (focus is Spot.Hour) guide((focus.hour + 0.5f) / pattern.byHour.size)
+        HourBars(pattern.byHour, focus = (focus as? Spot.Hour)?.hour)
         Spacer(Modifier.height(12.dp))
         val suggestion = pattern.suggestedStartMinute
         val rhythm = Format.rhythm(s.rhythm)

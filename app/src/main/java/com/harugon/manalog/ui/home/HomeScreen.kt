@@ -37,10 +37,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.manalog.domain.logic.Greeting
 import com.harugon.manalog.domain.logic.HomeLife
-import com.harugon.manalog.domain.logic.StudyTimer
 import com.harugon.manalog.domain.logic.StudyTimerState
-import com.harugon.manalog.domain.logic.TimerCheer
 import com.harugon.manalog.domain.logic.TodayStart
+import com.harugon.manalog.domain.logic.TomoshibiAgent
 import com.harugon.manalog.domain.model.CoverageStatus
 import com.harugon.manalog.ui.CheerUi
 import com.harugon.manalog.ui.MainViewModel
@@ -56,6 +55,7 @@ import com.harugon.manalog.ui.common.tryStart
 import com.harugon.manalog.ui.forest.GrowthCelebrationDialog
 import com.harugon.manalog.ui.mascot.ConfettiOverlay
 import com.harugon.manalog.ui.mascot.MascotCard
+import com.harugon.manalog.ui.mascot.TomoshibiDay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -73,6 +73,7 @@ fun HomeScreen(
     onOpenGroups: () -> Unit = {},
     onOpenTimer: () -> Unit = {},
     onOpenForest: () -> Unit = {},
+    onOpenAnalytics: () -> Unit = {},
 ) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val timer by vm.timer.collectAsStateWithLifecycle()
@@ -195,6 +196,23 @@ fun HomeScreen(
                             vm.nextCheer()
                             if (s.today.achieved) celebrateKey++
                         },
+                        reply = HelpReply(
+                            help = c.help,
+                            onYes = { help ->
+                                when (help) {
+                                    is TomoshibiAgent.Help.Study -> quickStart(help.minutes)
+                                    TomoshibiAgent.Help.Charts -> {
+                                        vm.requestChartTour()
+                                        onOpenAnalytics()
+                                    }
+                                    TomoshibiAgent.Help.Memories -> onOpenForest()
+                                }
+                            },
+                            onNo = {
+                                haptics.tap()
+                                vm.declineOffer()
+                            },
+                        ),
                         onOpenForest = onOpenForest,
                     )
                 }
@@ -289,14 +307,15 @@ private fun MascotSection(
     entrance: HomeLife.Entrance,
     arrivals: Int,
     onTap: () -> Unit,
+    reply: HelpReply,
     onOpenForest: () -> Unit,
 ) {
     val growthPrefs = s.snapshot.settings.growth
-    val timing = TimerCheer.scene(timer?.let { StudyTimer.normalize(it, s.now).first })
-    val scene = HomeLife.scene(s.hourOfDay, c.mood, timing)
+    val day = TomoshibiDay.of(s, c.mood, timer)
+    val scene = day.scene
     val life = HomeMascot(
         scene = scene,
-        habit = if (scene == HomeLife.Scene.TOGETHER) TimerCheer.habit(timing, ((timer?.phaseElapsed(s.now) ?: 0) / 60_000).toInt()) else HomeLife.habit(scene),
+        habit = day.atHome,
         radiance = HomeLife.radiance(s.today),
         lantern = HomeLife.lantern(scene, s.hourOfDay),
         entrance = entrance,
@@ -304,21 +323,26 @@ private fun MascotSection(
     )
     val level = s.growth.level.level
     when {
-        !growthPrefs.homeVisible -> MascotCard(
-            message = c.message,
-            mood = c.mood,
-            aiGenerated = c.aiGenerated,
-            celebrateKey = celebrateKey,
-            onTap = onTap,
-            size = 112.dp,
-            level = level,
-            animate = growthPrefs.animation,
-            habit = life.habit,
-        )
+        !growthPrefs.homeVisible -> Column {
+            MascotCard(
+                message = c.message,
+                mood = c.mood,
+                aiGenerated = c.aiGenerated,
+                celebrateKey = celebrateKey,
+                onTap = onTap,
+                size = 112.dp,
+                level = level,
+                animate = growthPrefs.animation,
+                habit = life.habit,
+                nap = day.mayNap,
+            )
+            HelpReplies(reply)
+        }
         growthPrefs.homeCollapsed -> TomoshibiCompactCard(
             growth = s.growth,
             cheer = c,
             life = life,
+            reply = reply,
             celebrateKey = celebrateKey,
             animate = growthPrefs.animation,
             onTap = onTap,
@@ -329,6 +353,7 @@ private fun MascotSection(
             forest = vm.forestScene(s),
             cheer = c,
             life = life,
+            reply = reply,
             celebrateKey = celebrateKey,
             animate = growthPrefs.animation,
             onTap = onTap,

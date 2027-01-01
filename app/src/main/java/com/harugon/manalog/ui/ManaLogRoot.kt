@@ -33,6 +33,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -63,6 +64,8 @@ import com.harugon.manalog.ui.groups.GroupEditScreen
 import com.harugon.manalog.ui.groups.GroupsScreen
 import com.harugon.manalog.ui.home.HomeScreen
 import com.harugon.manalog.ui.mascot.FingerArea
+import com.harugon.manalog.ui.mascot.LocalTomoshibiDay
+import com.harugon.manalog.ui.mascot.TomoshibiDay
 import com.harugon.manalog.ui.mascot.TravelLayer
 import com.harugon.manalog.ui.onboarding.OnboardingScreen
 import com.harugon.manalog.ui.settings.NotificationSettingsScreen
@@ -116,8 +119,20 @@ fun ManaLogRoot(container: AppContainer, routeRequest: StateFlow<String?>, onRou
         null -> Box(Modifier.fillMaxSize())
         false -> FingerArea { OnboardingScreen(container = container, onFinished = { vm.sync(evaluateNotifications = false) }) }
         // どの画面のともしびも、指のほうを見る
-        true -> FingerArea { MainScaffold(vm, container, routeRequest, onRouteConsumed) }
+        true -> FingerArea { SameTomoshibi(vm) { MainScaffold(vm, container, routeRequest, onRouteConsumed) } }
     }
+}
+
+/** ともしびは一匹なので、この中のどの画面でも同じ様子（過ごし方）で過ごす */
+@Composable
+private fun SameTomoshibi(vm: MainViewModel, content: @Composable () -> Unit) {
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val cheer by vm.cheer.collectAsStateWithLifecycle()
+    val timer by vm.timer.collectAsStateWithLifecycle()
+    val s = stats
+    val mood = cheer?.mood
+    val day = remember(s, mood, timer) { if (s != null && mood != null) TomoshibiDay.of(s, mood, timer) else null }
+    CompositionLocalProvider(LocalTomoshibiDay provides day, content = content)
 }
 
 @Composable
@@ -194,10 +209,11 @@ private fun MainScaffold(
                         onOpenGroups = { nav.navigate(Routes.GROUPS) },
                         onOpenTimer = { nav.navigateTopLevel(Routes.TIMER) },
                         onOpenForest = { nav.navigate(Routes.FOREST) { launchSingleTop = true } },
+                        onOpenAnalytics = { nav.navigateTopLevel(Routes.ANALYTICS) },
                     )
                 }
                 composable(Routes.FOREST) {
-                    ForestScreen(vm, onBack = { nav.popBackStack() }, onOpenCollection = { nav.navigate(Routes.COLLECTION) })
+                    ForestScreen(vm, onBack = { nav.popBackStack() }, onOpenCollection = { nav.navigate(Routes.COLLECTION) }, onOpenDay = { nav.navigate(Routes.day(it)) })
                 }
                 composable(Routes.COLLECTION) { CollectionScreen(vm, onBack = { nav.popBackStack() }) }
                 composable(Routes.TIMER) { TimerScreen(vm, onAddSubject = { nav.navigate(Routes.groupEdit(null)) }) }

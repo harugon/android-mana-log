@@ -20,13 +20,13 @@ class TomoshibiTravelTest {
 
     private val width = 1000f
 
-    private fun seat(screen: String, x: Float, y: Float, side: Float = 200f, inView: Boolean = true): Seat {
+    private fun seat(screen: String, x: Float, y: Float, side: Float = 200f, inView: Boolean = true, guest: Boolean = false): Seat {
         val controller = TomoshibiController(MascotMood.IDLE, level = 4)
         controller.origin = Offset(x, y)
         controller.side = side
         controller.motion.advance(1f / 60f)
         controller.pose = controller.motion.pose
-        return Seat(controller, screen).also {
+        return Seat(controller, screen, guest).also {
             it.inView = inView
             it.placed = true
         }
@@ -174,5 +174,71 @@ class TomoshibiTravelTest {
         assertEquals("のび", old.stretch, new.stretch, 0.02f)
         assertEquals("腕", old.armLeft, new.armLeft, 3f)
         assertEquals("向き", old.turn, new.turn, 0.05f)
+    }
+
+    // ---- 画面の中で、グラフの横へ出向く ----
+
+    @Test
+    fun visitsAChartAndComesBack() {
+        val traveler = TomoshibiTraveler()
+        val top = seat("analytics", 50f, 300f)
+        val chart = seat("analytics", 600f, 900f, side = 150f, guest = true)
+        traveler.settle(top, width)
+        traveler.settle(chart, width)
+        val there = traveler.trip!!
+        assertEquals(top.at, there.from)
+        assertTrue("いちばん上には、もういない", top.empty)
+        traveler.arrived(there)
+        assertFalse(chart.empty)
+
+        traveler.leave(chart)
+        val back = traveler.trip!!
+        assertTrue("もとの居場所へ戻る", back.to === top && !back.walking)
+        assertEquals(chart.at, back.from)
+        assertTrue("戻っているあいだは、まだ描かない", top.empty)
+        traveler.arrived(back)
+        assertFalse(top.empty)
+    }
+
+    @Test
+    fun goesFromChartToChartWithoutReturning() {
+        val traveler = TomoshibiTraveler()
+        // いちばん上の居場所は、スクロールして見えなくなっている
+        val top = seat("analytics", 50f, -900f, inView = false)
+        val weekday = seat("analytics", 600f, 300f, guest = true)
+        val hour = seat("analytics", 200f, 900f, guest = true)
+        traveler.settle(top, width)
+        traveler.settle(weekday, width)
+        traveler.trip?.let(traveler::arrived)
+        // 前の説明が片づいてから、次の説明が置かれる
+        traveler.leave(weekday)
+        traveler.settle(hour, width)
+        val trip = traveler.trip!!
+        assertEquals("いままでいたところから跳ぶ", weekday.at, trip.from)
+        assertFalse(trip.walking)
+        traveler.arrived(trip)
+        assertTrue("一匹だけ", top.empty && !hour.empty)
+
+        // 見えないところへは、跳ばずに戻っておく
+        traveler.leave(hour)
+        assertNull(traveler.trip)
+        assertFalse(top.empty)
+    }
+
+    @Test
+    fun leavesTheChartForAnotherScreen() {
+        val traveler = TomoshibiTraveler()
+        val top = seat("analytics", 50f, 300f)
+        val chart = seat("analytics", 600f, 900f, guest = true)
+        val home = seat("home", 400f, 200f)
+        traveler.settle(top, width)
+        traveler.settle(chart, width)
+        traveler.trip?.let(traveler::arrived)
+        traveler.settle(home, width)
+        assertEquals(chart.at, traveler.trip!!.from)
+        assertTrue(chart.empty && top.empty)
+        traveler.leave(chart)
+        traveler.leave(top)
+        assertTrue("片づいても、行き先は変わらない", traveler.trip!!.to === home)
     }
 }

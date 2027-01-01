@@ -164,6 +164,9 @@ object ScreenTalk {
     private val DAY_FUTURE = listOf("まだ来ていない日だね。楽しみ！", "この日のきみに、会えるのが楽しみだな。")
     private val DAY_BEFORE = listOf("ぼくたちが出会う前の日だね。", "このころのきみの話も、聞いてみたいな。")
 
+    /** 同じ画面のグラフの横へ、説明しに行っているとき */
+    const val AWAY = "いま、グラフのところにいるよ！"
+
     fun line(place: Place, seed: Int = 0): String = when (place) {
         Place.CALENDAR -> CALENDAR
         Place.ANALYTICS -> ANALYTICS

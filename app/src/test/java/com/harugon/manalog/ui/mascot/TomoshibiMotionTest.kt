@@ -1,5 +1,6 @@
 package com.harugon.manalog.ui.mascot
 
+import com.harugon.manalog.domain.logic.Idleness
 import com.harugon.manalog.domain.logic.MascotHabit
 import com.harugon.manalog.domain.logic.MascotMood
 import org.junit.Assert.assertEquals
@@ -506,6 +507,89 @@ class TomoshibiMotionTest {
             }
         }
         assertTrue(blinks > 20)
+    }
+
+    @Test
+    fun napsWhenLeftAloneAndNoticesATouch() {
+        val motion = TomoshibiMotion(MascotMood.CHEER, seed = 3)
+        motion.habit = MascotHabit.READ
+        repeat(4 * 60) { motion.advance(frame) }
+        assertEquals(TomoshibiProp.BOOK, motion.pose.prop)
+
+        motion.idleness = Idleness.NAPPING
+        var snoozed = false
+        repeat(12 * 60) {
+            motion.advance(frame)
+            snoozed = snoozed || motion.pose.snooze > 0.5f
+        }
+        assertTrue("うとうとする", snoozed)
+        assertEquals("本は片づける", TomoshibiProp.NONE, motion.pose.prop)
+
+        motion.idleness = Idleness.AWAKE
+        repeat(5 * 60) { motion.advance(frame) }
+        assertEquals("起きたら、読んでいた本に戻る", TomoshibiProp.BOOK, motion.pose.prop)
+        assertTrue(motion.pose.snooze < 0.05f)
+    }
+
+    @Test
+    fun staysAwakeWhileStudyingTogether() {
+        val motion = TomoshibiMotion(MascotMood.IDLE, seed = 3)
+        motion.calm = true
+        motion.habit = MascotHabit.WRITE
+        motion.idleness = Idleness.NAPPING
+        repeat(6 * 60) {
+            motion.advance(frame)
+            assertEquals(MascotHabit.WRITE, motion.habit)
+            assertEquals(0f, motion.pose.snooze, 0.01f)
+        }
+    }
+
+    @Test
+    fun pointsWithTheNearerHandAndLooksBackAtYou() {
+        for (side in listOf(-1f, 1f)) {
+            val motion = TomoshibiMotion(MascotMood.IDLE, seed = 5)
+            repeat(30) { motion.advance(frame) }
+            motion.point(side, -0.9f)
+            repeat(60) { motion.advance(frame) }
+            var toChart = false
+            var toYou = false
+            repeat(9 * 60) {
+                motion.advance(frame)
+                val pose = motion.pose
+                val arm = if (side < 0) pose.armLeft else pose.armRight
+                assertTrue("腕を横に上げ続ける（$arm）", arm in -20f..8f)
+                assertTrue("近いほうの手で棒を持つ（${pose.stick}）", pose.stick * side > 0.8f)
+                assertTrue("棒は斜め下のグラフへ（${pose.stickAngle}）", pose.stickAngle in -48f..-36f)
+                if (pose.lookX * side > 0.5f && pose.lookY < -0.3f) toChart = true
+                if (abs(pose.lookX) < 0.1f) toYou = true
+            }
+            assertTrue("グラフを見る", toChart)
+            assertTrue("ときどき、こちらも見る", toYou)
+            motion.unpoint()
+            repeat(3 * 60) { motion.advance(frame) }
+            assertEquals("話し終えたら棒をしまう", 0f, motion.pose.stick, 0.01f)
+        }
+    }
+
+    @Test
+    fun carriesOnReadingFromTheSamePlaceOnTheNextScreen() {
+        fun reader(seconds: Int) = TomoshibiMotion(MascotMood.CHEER, seed = 1).also {
+            it.calm = true
+            it.habit = MascotHabit.READ
+            repeat(seconds * 60) { _ -> it.advance(frame) }
+        }
+        val home = reader(10)
+        val next = TomoshibiMotion(MascotMood.CHEER, seed = 2).also {
+            it.calm = true
+            it.habit = MascotHabit.READ
+        }
+        next.adopt(home)
+        repeat(30) {
+            home.advance(frame)
+            next.advance(frame)
+        }
+        assertEquals("めくったページの続きから", home.pose.propPhase, next.pose.propPhase, 0.02f)
+        assertTrue(home.pose.propPhase > 0.5f)
     }
 
     @Test

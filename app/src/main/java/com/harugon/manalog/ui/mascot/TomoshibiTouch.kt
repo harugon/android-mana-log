@@ -26,7 +26,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.harugon.manalog.domain.logic.HomeLife
+import com.harugon.manalog.domain.logic.Idleness
 import com.harugon.manalog.domain.logic.MascotMood
 import com.harugon.manalog.domain.logic.MascotTouch
 import kotlin.coroutines.coroutineContext
@@ -46,14 +48,26 @@ import kotlin.random.Random
 class FingerTracker {
     private var position = Offset.Unspecified
     private var until = 0L
+    private var lastAt = SystemClock.uptimeMillis()
+    private var pressed = false
 
     internal fun moved(to: Offset, down: Boolean) {
         position = to
+        pressed = down
+        stir()
         until = if (down) Long.MAX_VALUE else SystemClock.uptimeMillis() + LINGER_MILLIS
     }
 
     /** いま気にしている指の位置（画面の座標）。離してしばらくたつと null */
     internal fun seen(): Offset? = position.takeIf { it != Offset.Unspecified && SystemClock.uptimeMillis() < until }
+
+    /** 画面を開いた・さわったなど、使っていることがわかったとき */
+    internal fun stir() {
+        lastAt = SystemClock.uptimeMillis()
+    }
+
+    /** どのくらいさわられていないか。アプリのどの画面でも同じ一匹の様子になるよう、画面をまたいで数える */
+    internal fun idleness(): Idleness = if (pressed) Idleness.AWAKE else Idleness.of(SystemClock.uptimeMillis() - lastAt)
 
     private companion object {
         /** 指を離したあとも、しばらくそちらを見ている */
@@ -68,6 +82,11 @@ internal val LocalFinger = staticCompositionLocalOf<FingerTracker?> { null }
 fun FingerArea(content: @Composable () -> Unit) {
     val finger = remember { FingerTracker() }
     val origin = remember { arrayOf(Offset.Zero) }
+    // 別のアプリや画面を消した状態から戻ってきたら、起きて出迎える
+    LifecycleResumeEffect(finger) {
+        finger.stir()
+        onPauseOrDispose { }
+    }
     CompositionLocalProvider(LocalFinger provides finger) {
         Box(
             Modifier

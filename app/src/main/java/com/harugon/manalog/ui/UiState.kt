@@ -3,11 +3,17 @@ package com.harugon.manalog.ui
 import com.harugon.manalog.data.local.CollectionStateEntity
 import com.harugon.manalog.data.repository.DataSnapshot
 import com.harugon.manalog.domain.logic.GettingStarted
+import com.harugon.manalog.domain.logic.ChartInsight
+import com.harugon.manalog.domain.logic.ChartInsights
+import com.harugon.manalog.domain.logic.LearningPattern
 import com.harugon.manalog.domain.logic.MascotMood
+import com.harugon.manalog.domain.logic.Memories
+import com.harugon.manalog.domain.logic.PatternAnalyzer
 import com.harugon.manalog.domain.logic.StatsCalculator
 import com.harugon.manalog.domain.logic.StudyHeatmap
 import com.harugon.manalog.domain.logic.StudyRhythm
 import com.harugon.manalog.domain.logic.StudyRhythmAnalyzer
+import com.harugon.manalog.domain.logic.TomoshibiAgent
 import com.harugon.manalog.domain.logic.WeeklyReview
 import com.harugon.manalog.domain.logic.WeeklyReviewer
 import com.harugon.manalog.domain.model.AchievementMode
@@ -72,6 +78,15 @@ class StatsBundle(
         calc.days(range.start, range.endInclusive)
     }
 
+    /** 学習パターン（直近14日間の曜日別・時間帯別） */
+    val pattern: LearningPattern by lazy { PatternAnalyzer.analyze(calc.today, zone, snapshot.usage, snapshot.manual) }
+
+    /** 分析画面で、ともしびが指さして説明するところ */
+    val insights: List<ChartInsight> by lazy { ChartInsights.of(calc.today, calc.days(calc.today.minusDays(6), calc.today), pattern) }
+
+    /** ともしびと過ごした日々の思い出 */
+    val memories: Memories by lazy { Memories(calc.today, setupDate, calc.history()) }
+
     /** 翌日以降に適用予定の目標変更（分） */
     val pendingGoalMinutes: Int?
         get() {
@@ -101,5 +116,9 @@ data class CheerUi(
     /** 今日まだお祝いを再生していない（達成直後） */
     val shouldCelebrate: Boolean,
     val date: String,
+    /** ひとことに添えて、ともしびが手伝うこと（吹き出しの下にボタンを出す） */
+    val help: TomoshibiAgent.Help? = null,
+    /** ボタンを出せないところ（学習の森）で使う、いつものひとこと */
+    val plain: String = message,
 )
 

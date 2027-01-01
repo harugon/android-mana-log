@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -34,7 +35,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.harugon.manalog.domain.logic.StudyHeatmap
@@ -45,6 +45,9 @@ import com.harugon.manalog.ui.common.Format
 import com.harugon.manalog.ui.theme.LocalStatusColors
 import java.time.DayOfWeek
 import java.time.LocalDate
+
+/** ともしびが説明しているところ以外の濃さ */
+private const val DIMMED = 0.4f
 
 /** 角の丸い棒（上だけ丸める） */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.topRoundedBar(color: Color, top: Float, height: Float, radius: Float) {
@@ -57,9 +60,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.topRoundedBar(color
 
 /**
  * 7日間の棒グラフ。棒の色は達成／未達、点線はその日の目標。今日の棒の下には印を付ける。
+ * @param focus ともしびが指さしている日（ほかの日を薄くする）
  */
 @Composable
-internal fun WeekBarChart(days: List<DayStats>, today: LocalDate) {
+internal fun WeekBarChart(days: List<DayStats>, today: LocalDate, focus: LocalDate? = null) {
     val c = LocalStatusColors.current
     val maxSec = maxOf(days.maxOf { it.totalSeconds }, days.maxOf { it.progressGoalSeconds.toLong() }, 60L)
     val desc = days.joinToString("、") { "${Format.dateShort(it.date)} ${Format.duration(it.totalSeconds)}" }
@@ -69,7 +73,10 @@ internal fun WeekBarChart(days: List<DayStats>, today: LocalDate) {
         Row(Modifier.fillMaxWidth().height(168.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             days.forEach { d ->
                 val isToday = d.date == today
-                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().alpha(if (focus == null || focus == d.date) 1f else DIMMED),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(
                         if (d.totalSeconds > 0) Format.minutesShort(d.totalSeconds) else "",
                         style = MaterialTheme.typography.labelSmall,
@@ -254,9 +261,9 @@ internal fun WeekdayBars(byWeekday: Map<DayOfWeek, Long>) {
     }
 }
 
-/** 時間帯別（0〜23時）の学習時間（学習パターン） */
+/** 時間帯別（0〜23時）の学習時間（学習パターン）。[focus] は、ともしびが指さしている時間帯 */
 @Composable
-internal fun HourBars(byHour: LongArray) {
+internal fun HourBars(byHour: LongArray, focus: Int? = null) {
     val maxH = maxOf(byHour.maxOrNull() ?: 0L, 1L)
     val color = LocalStatusColors.current.flame
     val track = MaterialTheme.colorScheme.surfaceVariant
@@ -272,13 +279,18 @@ internal fun HourBars(byHour: LongArray) {
             val left = h * w + w * 0.15f
             drawRoundRect(track, topLeft = Offset(left, 0f), size = Size(w * 0.7f, size.height), cornerRadius = CornerRadius(3f, 3f), alpha = 0.3f)
             if (bh > 0f) {
-                drawRoundRect(color, topLeft = Offset(left, size.height - bh), size = Size(w * 0.7f, bh), cornerRadius = CornerRadius(3f, 3f))
+                drawRoundRect(
+                    color, topLeft = Offset(left, size.height - bh), size = Size(w * 0.7f, bh), cornerRadius = CornerRadius(3f, 3f),
+                    alpha = if (focus == null || focus == h) 1f else DIMMED,
+                )
             }
         }
     }
-    Row(Modifier.fillMaxWidth()) {
-        listOf("0", "6", "12", "18", "24").forEachIndexed { i, t ->
-            Text(t, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), textAlign = if (i == 4) TextAlign.End else TextAlign.Start)
+    // 目盛りの文字は、その時刻の棒の左端に合わせる（24だけは右端）
+    Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            listOf("0", "6", "12", "18").forEach { Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f)) }
         }
+        Text("24", style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.TopEnd))
     }
 }
